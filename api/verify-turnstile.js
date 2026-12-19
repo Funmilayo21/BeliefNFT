@@ -128,7 +128,8 @@ module.exports = async function handler(req, res) {
     ? forwarded.split(",")[0].trim()
     : undefined;
 
-  const params = { secret, token };
+  // Turnstile siteverify expects the token in the "response" field.
+  const params = { secret, response: token };
   if (remoteip) params.remoteip = remoteip;
 
   try {
