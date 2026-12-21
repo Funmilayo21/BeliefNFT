@@ -26,7 +26,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com 'sha256-sha256-fYrolV3QmoLSKACo/VthJSsbIVOcnzMxUb2aZ+Yp//o=' 'sha256-sha256-5HKsu76Z2VbZE9tUhzMMQOZDAr86wDVRIMAKPlo8YPg=' 'sha256-sha256-hsyrSrOhRTdIIFS4PFgKKH0kVMrihTJtib3nKCYXZpw=';
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com 'sha256-sha256-fYrolV3QmoLSKACo/VthJSsbIVOcnzMxUb2aZ+Yp//o=' 'sha256-sha256-5HKsu76Z2VbZE9tUhzMMQOZDAr86wDVRIMAKPlo8YPg=' 'sha256-sha256-hsyrSrOhRTdIIFS4PFgKKH0kVMrihTJtib3nKCYXZpw=';
         }
       ]
     },
