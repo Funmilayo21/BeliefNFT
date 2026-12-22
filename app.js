@@ -6261,10 +6261,23 @@ $$("[data-scroll]").forEach((a) => {
     await pRoles;
   }
   let _adConnRefreshing = false;
+  let _adConnPromise = null;
+  let _adConnPendingLoad = null;
   let _adConnLastAt = 0;
   let _adConnWasConnected = false;
   async function adRefreshDiscordConnection(loadGuilds) {
-    if (_adConnRefreshing) return _adConnWasConnected;
+    // Serialise refreshes instead of dropping them: a focus-triggered refresh
+    // must never swallow the post-connect refresh that loads the servers.
+    if (_adConnRefreshing) {
+      try { await _adConnPromise; } catch (e) {}
+      if (loadGuilds !== false) _adConnPendingLoad = true;
+      if (!_adConnPendingLoad) return _adConnWasConnected;
+      _adConnPendingLoad = null;
+    }
+    _adConnPromise = adRefreshDiscordConnectionOnce(loadGuilds);
+    return _adConnPromise;
+  }
+  async function adRefreshDiscordConnectionOnce(loadGuilds) {
     _adConnRefreshing = true;
     _adConnLastAt = Date.now();
     const stateEl = $("#adDiscordConnState");
@@ -6295,7 +6308,14 @@ $$("[data-scroll]").forEach((a) => {
       const cbtn = $("#adDiscordConnectBtn");
       if (cbtn) cbtn.textContent = "Reconnect Discord";
       if (loadGuilds !== false) {
-        const r = await adminApi({ action: "adminDiscordGuilds" });
+        let r = await adminApi({ action: "adminDiscordGuilds" });
+        if (!r || !r.ok || !(r.guilds && r.guilds.length)) {
+          // One quick retry: the fresh connection row may still be settling.
+          await new Promise((res) => setTimeout(res, 700));
+          const r2 = await adminApi({ action: "adminDiscordGuilds" });
+          if (r2 && r2.ok && r2.guilds && r2.guilds.length) r = r2;
+          else if (!r || !r.ok) r = r2 || r;
+        }
         _adDiscordDiag = (r && r.diag) || null;
         if (r && r.ok) {
           _adDiscordGuilds = r.guilds || [];
@@ -7575,7 +7595,13 @@ $$("[data-scroll]").forEach((a) => {
     if (savedChannel) cbDiscordStatusLine("Saved: " + (c.discordGuildName || "server") + " → #" + (c.discordChannelName || savedChannel) + (c.discordAnnouncedAt ? " · posted " + shortDate(c.discordAnnouncedAt) : ""));
     async function cbLoadGuildsFromConnection(selectId) {
       try {
-        const r = await mgrApi({ action: "managerDiscordGuilds" });
+        let r = await mgrApi({ action: "managerDiscordGuilds" });
+        if (!r || !r.ok || !(r.guilds && r.guilds.length)) {
+          await new Promise((res) => setTimeout(res, 700));
+          const r2 = await mgrApi({ action: "managerDiscordGuilds" });
+          if (r2 && r2.ok && r2.guilds && r2.guilds.length) r = r2;
+          else if (!r || !r.ok) r = r2 || r;
+        }
         if (!r || !r.ok) {
           _cbGuilds = [];
           cbFillGuilds("", "— Couldn’t load servers —");
@@ -7605,9 +7631,17 @@ $$("[data-scroll]").forEach((a) => {
     }
     let _cbDiscordConnected = false;
     let _cbConnRefreshing = false;
+    let _cbConnPromise = null;
     let _cbConnLastAt = 0;
     async function cbRefreshConnection(autoLoad) {
-      if (_cbConnRefreshing) return _cbDiscordConnected;
+      if (_cbConnRefreshing) {
+        try { await _cbConnPromise; } catch (e) {}
+        if (!autoLoad) return _cbDiscordConnected;
+      }
+      _cbConnPromise = cbRefreshConnectionOnce(autoLoad);
+      return _cbConnPromise;
+    }
+    async function cbRefreshConnectionOnce(autoLoad) {
       _cbConnRefreshing = true;
       _cbConnLastAt = Date.now();
       const stateEl = document.getElementById("cbDiscordConnState");
