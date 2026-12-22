@@ -5,7 +5,7 @@
   var code = q.get("code") || "";
   var err = q.get("error") || "";
   if (!(state && (code || err))) return;
-  var ENDPOINT = "https://script.google.com/macros/s/AKfycbwv6zdQdvb2B8d2nI-q68mJuZznCezp_1AqAhbeoNV4ILc37PcJlWBMIktDxoIhU0ki/exec";
+  var ENDPOINT = "https://script.google.com/macros/s/AKfycbx_aFLZsEaTM3efXb5Vd70zZRT-u5FLWg18vEeZ3mCaDhl7qZryizuerJMlqAvKgcX5/exec";
   document.documentElement.style.visibility = "hidden";
   function done(ok, message) {
     try { if (window.opener) window.opener.postMessage({ type: "belief-discord", state: state, ok: !!ok, error: message || "" }, "*"); } catch (e) {}

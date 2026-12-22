@@ -273,7 +273,7 @@ const CONFIG = {
   tweetUrl: "https://x.com/ThebeliefNFT/status/2128761837134975030",
   openseaUrl: "https://opensea.io/collection/belief-faith-identity",
 
-  endpoint: "https://script.google.com/macros/s/AKfycbwv6zdQdvb2B8d2nI-q68mJuZznCezp_1AqAhbeoNV4ILc37PcJlWBMIktDxoIhU0ki/exec", // ← Apps Script /exec URL
+  endpoint: "https://script.google.com/macros/s/AKfycbx_aFLZsEaTM3efXb5Vd70zZRT-u5FLWg18vEeZ3mCaDhl7qZryizuerJMlqAvKgcX5/exec", // ← Apps Script /exec URL
   // Admin login is verified server-side by the Apps Script backend (password is not stored in this page).
   stakingContract: "0xA49dA151cbdbC73e54d81C4d105ac5d220fA0F77",       // ← deployed Staking.sol address (leave "" until ready)
   treasuryWallet: "0x1248f23130eb1cd1d0c8b757c0e1e9018c30093b",       // ← treasury wallet: losing NFTs go here; wins are paid from here
