@@ -6591,6 +6591,9 @@ $$("[data-scroll]").forEach((a) => {
     }
     const btn = $("#adDiscordConnectBtn");
     if (btn) { btn.disabled = true; btn.textContent = "Connecting…"; }
+    _adConnWasConnected = false;
+    _adConnLastAt = 0;
+    try { Object.keys(localStorage).forEach((k) => { if (k.indexOf("belief_dc_") === 0) localStorage.removeItem(k); }); } catch (e) {}
     try {
       const res = await BeliefDiscordPanel.connect(adminApi, "admin", (m) => adDiscordMsg(m, "ok"));
       if (!res || !res.ok) {
@@ -6759,6 +6762,14 @@ $$("[data-scroll]").forEach((a) => {
     if (!app || app.hidden) return;
     if (Date.now() - _adConnLastAt < 4000) return;
     adRefreshDiscordConnection(false).catch(() => {});
+  });
+  // A normal reload can restore the page from the back-forward cache with old
+  // state; refresh the Discord panel whenever the page is shown again.
+  window.addEventListener("pageshow", (ev) => {
+    const app = document.getElementById("adApp");
+    if (!app || app.hidden) return;
+    if (ev && ev.persisted) { _adConnWasConnected = false; _adConnLastAt = 0; }
+    setTimeout(() => { adRefreshDiscordConnection(true).catch(() => {}); }, 50);
   });
   if ($("#adDiscordUseManualGuild")) $("#adDiscordUseManualGuild").addEventListener("click", async () => {
     const inp = $("#adDiscordManualGuild");
@@ -7924,6 +7935,7 @@ $$("[data-scroll]").forEach((a) => {
         }
         cbDiscordMsg("Opening Discord sign-in…", "ok");
         loadBtn.disabled = true; loadBtn.textContent = "Connecting…";
+        try { Object.keys(localStorage).forEach((k) => { if (k.indexOf("belief_dc_") === 0) localStorage.removeItem(k); }); } catch (e) {}
         let res = null;
         // Call connect immediately (no await first) so the popup opens inside the click.
         try { res = await BeliefDiscordPanel.connect(mgrApi, "manager", (m) => cbDiscordMsg(m, "ok")); }
@@ -7990,6 +8002,12 @@ $$("[data-scroll]").forEach((a) => {
       if (!card || card.offsetParent === null) return;
       if (Date.now() - _cbConnLastAt < 4000) return;
       cbRefreshConnection(false).catch(() => {});
+    });
+    window.addEventListener("pageshow", (ev) => {
+      const card = document.getElementById("cbDiscordCard");
+      if (!card || card.offsetParent === null) return;
+      if (ev && ev.persisted) { _cbDiscordConnected = false; _cbConnLastAt = 0; }
+      setTimeout(() => { cbRefreshConnection(true).catch(() => {}); }, 50);
     });
     const gsel = document.getElementById("cbDiscordGuild");
     if (gsel) gsel.addEventListener("change", async () => {
