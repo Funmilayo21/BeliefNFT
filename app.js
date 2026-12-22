@@ -6188,6 +6188,38 @@ $$("[data-scroll]").forEach((a) => {
       }
     }
     adRenderRoleTickets();
+    adRenderMentionRoles();
+  }
+  function adMentionCsv() { return (($("#adDiscordMentionRole") && $("#adDiscordMentionRole").value) || "").split(",").map((x) => x.trim()).filter(Boolean); }
+  function adRenderMentionRoles() {
+    const box = $("#adDiscordMentionList");
+    if (!box) return;
+    const want = adMentionCsv().map((x) => x.toLowerCase());
+    if (!_adDiscordRoles.length) {
+      box.innerHTML = '<span class="copy-hint">' + (want.length ? "Saved: " + esc(want.join(", ")) : "Pick a server to load roles.") + '</span>';
+      return;
+    }
+    const ids = _adDiscordRoles.map((r) => String(r.id).toLowerCase());
+    const names = _adDiscordRoles.map((r) => String(r.name).toLowerCase());
+    let html = _adDiscordRoles.map((ro) => {
+      const picked = want.indexOf(String(ro.id).toLowerCase()) >= 0 || want.indexOf(String(ro.name).toLowerCase()) >= 0;
+      return '<label class="role-chip"><input type="checkbox" class="ad-mention-check" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '"' + (picked ? " checked" : "") + '><span>' + esc(ro.name) + '</span></label>';
+    }).join("");
+    adMentionCsv().forEach((v) => {
+      if (ids.indexOf(v.toLowerCase()) < 0 && names.indexOf(v.toLowerCase()) < 0) {
+        html += '<label class="role-chip"><input type="checkbox" class="ad-mention-check" data-role-id="' + esc(v) + '" data-role-name="' + esc(v) + '" checked><span>' + esc(v) + '</span></label>';
+      }
+    });
+    box.innerHTML = html;
+    box.querySelectorAll(".ad-mention-check").forEach((cb) => cb.addEventListener("change", adSyncMentionFromChecks));
+  }
+  function adSyncMentionFromChecks() {
+    const ids = Array.from(document.querySelectorAll("#adDiscordMentionList .ad-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean);
+    const hid = $("#adDiscordMentionRole");
+    if (hid) hid.value = ids.join(",");
+  }
+  function adCollectMentionIds() {
+    return Array.from(document.querySelectorAll("#adDiscordMentionList .ad-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean).join(",");
   }
   function adSyncRolesFromChecks() {
     const checked = adRoleChecked();
@@ -6352,6 +6384,7 @@ $$("[data-scroll]").forEach((a) => {
       _adDiscordOAuthReady = !!(r.clientId && r.hasClientSecret);
       const g = $("#adDiscordGuild"); if (g) g.value = r.guildId || "";
       const ro = $("#adDiscordRole"); if (ro) ro.value = r.role || "";
+      const mr = $("#adDiscordMentionRole"); if (mr) mr.value = r.mentionRoleIds || "";
       try { _adRoleTickets = r.roleTickets ? JSON.parse(r.roleTickets) : []; } catch (e) { _adRoleTickets = []; }
       if (!Array.isArray(_adRoleTickets)) _adRoleTickets = [];
       const ci = $("#adDiscordClientId"); if (ci) ci.value = r.clientId || "";
@@ -6400,7 +6433,8 @@ $$("[data-scroll]").forEach((a) => {
         channelName: pickedCh ? pickedCh.name : (($("#adDiscordChannelName") && $("#adDiscordChannelName").value) || ""),
         winnersChannelId: wId || "",
         winnersChannelName: pickedWCh ? pickedWCh.name : (($("#adDiscordWinnersChannelName") && $("#adDiscordWinnersChannelName").value) || ""),
-        roleTickets: JSON.stringify(adCollectRoleTickets())
+        roleTickets: JSON.stringify(adCollectRoleTickets()),
+        mentionRoleIds: adCollectMentionIds()
       };
       const r = await adminApi(payload);
       if (r && r.ok) {
@@ -6563,6 +6597,27 @@ $$("[data-scroll]").forEach((a) => {
     if (!txt) return;
     try { await navigator.clipboard.writeText(txt); $("#adRaffleCopyBtn").textContent = "Copied!"; setTimeout(() => { $("#adRaffleCopyBtn").textContent = "Copy winners"; }, 1200); }
     catch (e) { window.prompt("Copy winners:", txt); }
+  });
+  if ($("#adDiscordGenInvite")) $("#adDiscordGenInvite").addEventListener("click", async () => {
+    const sel = $("#adDiscordChannelSelect");
+    const chId = sel ? sel.value : "";
+    const out = $("#adDiscordInviteOut");
+    if (!chId) { adDiscordMsg("Pick a default post channel first, then generate the invite link.", "err"); return; }
+    const btn = $("#adDiscordGenInvite");
+    if (btn) { btn.disabled = true; btn.textContent = "Generating…"; }
+    try {
+      const r = await adminApi({ action: "adminDiscordInvite", channelId: chId });
+      if (r && r.ok && r.url) { if (out) out.value = r.url; adDiscordMsg("Invite link generated.", "ok"); }
+      else { adDiscordMsg((r && r.error) || "Couldn’t generate an invite link.", "err"); }
+    } catch (e) { adDiscordMsg((e && e.message) || "Couldn’t generate an invite link.", "err"); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = "Generate invite link"; } }
+  });
+  if ($("#adDiscordCopyInvite")) $("#adDiscordCopyInvite").addEventListener("click", async () => {
+    const out = $("#adDiscordInviteOut");
+    const v = (out && out.value) || "";
+    if (!v) return;
+    try { await navigator.clipboard.writeText(v); $("#adDiscordCopyInvite").textContent = "Copied!"; setTimeout(() => { $("#adDiscordCopyInvite").textContent = "Copy"; }, 1200); }
+    catch (e) { try { out.select(); document.execCommand("copy"); } catch (e2) {} }
   });
   if ($("#adDiscordSaveBtn")) $("#adDiscordSaveBtn").addEventListener("click", adSaveDiscordSettings);
   if ($("#adDiscordTestBtn")) $("#adDiscordTestBtn").addEventListener("click", adTestDiscord);
@@ -7330,6 +7385,8 @@ $$("[data-scroll]").forEach((a) => {
         '<input type="hidden" id="cbDiscordWinnersChannelName" value="">' +
         '<div class="field" style="margin-top:12px"><label>Roles — tick to set tickets (optional)</label><div id="cbDiscordRoleList" class="role-pick"><span class="copy-hint">Pick a server to load roles.</span></div></div>' +
         '<div class="field" style="margin-top:12px"><label>Auto-raffle role tickets</label><div id="cbDiscordRoleTickets" class="copy-hint">Tick roles above to set tickets.</div><div class="copy-hint" style="margin-top:6px">Give a role more tickets to increase its members’ chance in the auto-raffle. Roles without a ticket count use 1 ticket.</div></div>' +
+        '<div class="field" style="margin-top:12px"><label>Mention role(s) on every Discord post (optional)</label><div id="cbDiscordMentionList" class="role-pick"><span class="copy-hint">Pick a server to load roles.</span></div><input type="hidden" id="cbDiscordMentionRole" value=""><div class="copy-hint" style="margin-top:6px">Ticked roles are pinged (notified) when this campaign is posted, when winners are posted, and on the 24h reminder.</div></div>' +
+        '<div class="field" style="margin-top:12px"><label>Server invite link (auto-generated)</label><div class="row" style="gap:6px;align-items:center"><input class="input mono" id="cbDiscordInviteOut" type="text" readonly placeholder="Pick a post channel, then press Generate invite link"><button class="btn btn-ghost btn-sm" id="cbDiscordGenInvite" type="button">Generate invite link</button><button class="btn btn-ghost btn-sm" id="cbDiscordCopyInvite" type="button">Copy</button></div><div class="copy-hint" style="margin-top:6px">Creates a permanent invite to the campaign post channel. Paste it into a Discord task’s invite link if you want.</div></div>' +
         '<div class="row" style="margin-top:12px;gap:14px;flex-wrap:wrap">' +
           '<label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink-soft);font-family:var(--mono)"><input type="checkbox" id="cbDiscordAnnounce"' + (c.discordAnnounce === false ? "" : " checked") + '> Auto-post campaign when launched</label>' +
           '<label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink-soft);font-family:var(--mono)"><input type="checkbox" id="cbDiscordWinners"' + (c.discordWinners === false ? "" : " checked") + '> Auto-post winners when raffled/ended</label>' +
@@ -7461,6 +7518,38 @@ $$("[data-scroll]").forEach((a) => {
     }).join("");
     list.querySelectorAll(".cb-role-check").forEach((cb) => cb.addEventListener("change", cbFillTicketInputs));
     cbFillTicketInputs();
+    cbRenderMentionRoles();
+  }
+  function cbMentionCsv() { const el = document.getElementById("cbDiscordMentionRole"); return ((el && el.value) || "").split(",").map((x) => x.trim()).filter(Boolean); }
+  function cbRenderMentionRoles() {
+    const box = document.getElementById("cbDiscordMentionList");
+    if (!box) return;
+    const want = cbMentionCsv().map((x) => x.toLowerCase());
+    if (!_cbDiscordRoles.length) {
+      box.innerHTML = '<span class="copy-hint">' + (want.length ? "Saved: " + esc(want.join(", ")) : "Pick a server to load roles.") + '</span>';
+      return;
+    }
+    const ids = _cbDiscordRoles.map((r) => String(r.id).toLowerCase());
+    const names = _cbDiscordRoles.map((r) => String(r.name).toLowerCase());
+    let html = _cbDiscordRoles.map((ro) => {
+      const picked = want.indexOf(String(ro.id).toLowerCase()) >= 0 || want.indexOf(String(ro.name).toLowerCase()) >= 0;
+      return '<label class="role-chip"><input type="checkbox" class="cb-mention-check" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '"' + (picked ? " checked" : "") + '><span>' + esc(ro.name) + '</span></label>';
+    }).join("");
+    cbMentionCsv().forEach((v) => {
+      if (ids.indexOf(v.toLowerCase()) < 0 && names.indexOf(v.toLowerCase()) < 0) {
+        html += '<label class="role-chip"><input type="checkbox" class="cb-mention-check" data-role-id="' + esc(v) + '" data-role-name="' + esc(v) + '" checked><span>' + esc(v) + '</span></label>';
+      }
+    });
+    box.innerHTML = html;
+    box.querySelectorAll(".cb-mention-check").forEach((cb) => cb.addEventListener("change", cbSyncMentionFromChecks));
+  }
+  function cbSyncMentionFromChecks() {
+    const ids = Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean);
+    const hid = document.getElementById("cbDiscordMentionRole");
+    if (hid) hid.value = ids.join(",");
+  }
+  function cbCollectMentionIds() {
+    return Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean).join(",");
   }
   function cbFillTicketInputs() {
     const box = document.getElementById("cbDiscordRoleTickets");
@@ -7561,6 +7650,7 @@ $$("[data-scroll]").forEach((a) => {
       discordWinnersChannelId: wch ? wch.id : "",
       discordWinnersChannelName: wch ? wch.name : "",
       discordRoleTickets: JSON.stringify(cbCollectRoleTickets()),
+      discordMentionRoleIds: cbCollectMentionIds(),
       discordAnnounce: !!(document.getElementById("cbDiscordAnnounce") && document.getElementById("cbDiscordAnnounce").checked),
       discordWinners: !!(document.getElementById("cbDiscordWinners") && document.getElementById("cbDiscordWinners").checked),
       discordReminder: !!(document.getElementById("cbDiscordReminder") && document.getElementById("cbDiscordReminder").checked)
@@ -7578,6 +7668,8 @@ $$("[data-scroll]").forEach((a) => {
     }
     const savedGuild = c.discordGuildId || "";
     const savedChannel = c.discordChannelId || "";
+    const mrInit = document.getElementById("cbDiscordMentionRole");
+    if (mrInit) mrInit.value = c.discordMentionRoleIds || "";
     try { _cbRoleTickets = c.discordRoleTickets ? JSON.parse(c.discordRoleTickets) : []; } catch (e) { _cbRoleTickets = []; }
     if (!Array.isArray(_cbRoleTickets)) _cbRoleTickets = [];
 
@@ -7687,6 +7779,28 @@ $$("[data-scroll]").forEach((a) => {
       await cbRefreshConnection(false);
       await cbLoadGuildsFromConnection(savedGuild);
     });
+    const genInv = document.getElementById("cbDiscordGenInvite");
+    if (genInv) genInv.addEventListener("click", async () => {
+      const csel = document.getElementById("cbDiscordChannel");
+      const chId = csel ? csel.value : "";
+      const out = document.getElementById("cbDiscordInviteOut");
+      if (!chId) { cbDiscordMsg("Pick a campaign post channel first, then generate the invite link.", "err"); return; }
+      genInv.disabled = true; genInv.textContent = "Generating…";
+      try {
+        const r = await mgrApi({ action: "managerDiscordInvite", channelId: chId, campaignId: (mgrState.editing && mgrState.editing.id) || "" });
+        if (r && r.ok && r.url) { if (out) out.value = r.url; cbDiscordMsg("Invite link generated.", "ok"); }
+        else cbDiscordMsg((r && r.error) || "Couldn’t generate an invite link.", "err");
+      } catch (e) { cbDiscordMsg((e && e.message) || "Couldn’t generate an invite link.", "err"); }
+      finally { genInv.disabled = false; genInv.textContent = "Generate invite link"; }
+    });
+    const copyInv = document.getElementById("cbDiscordCopyInvite");
+    if (copyInv) copyInv.addEventListener("click", async () => {
+      const out = document.getElementById("cbDiscordInviteOut");
+      const v = (out && out.value) || "";
+      if (!v) return;
+      try { await navigator.clipboard.writeText(v); copyInv.textContent = "Copied!"; setTimeout(() => { copyInv.textContent = "Copy"; }, 1200); }
+      catch (e) { try { out.select(); document.execCommand("copy"); } catch (e2) {} }
+    });
     const discBtn = document.getElementById("cbDiscordDisconnectBtn");
     if (discBtn) discBtn.addEventListener("click", async () => {
       try {
@@ -7736,7 +7850,7 @@ $$("[data-scroll]").forEach((a) => {
       if (!pl.discordChannelId) { cbDiscordMsg("Pick a server and channel first.", "err"); return; }
       saveBtn.disabled = true; saveBtn.textContent = "Saving…";
       try {
-        const payload = { action: "managerDiscordSave", guildId: pl.discordGuildId, guildName: pl.discordGuildName, channelId: pl.discordChannelId, channelName: pl.discordChannelName, winnersChannelId: pl.discordWinnersChannelId, winnersChannelName: pl.discordWinnersChannelName, roleTickets: pl.discordRoleTickets, announce: pl.discordAnnounce, winners: pl.discordWinners, reminder: pl.discordReminder };
+        const payload = { action: "managerDiscordSave", guildId: pl.discordGuildId, guildName: pl.discordGuildName, channelId: pl.discordChannelId, channelName: pl.discordChannelName, winnersChannelId: pl.discordWinnersChannelId, winnersChannelName: pl.discordWinnersChannelName, roleTickets: pl.discordRoleTickets, mentionRoleIds: pl.discordMentionRoleIds, announce: pl.discordAnnounce, winners: pl.discordWinners, reminder: pl.discordReminder };
         if (mgrState.editing && mgrState.editing.id) payload.campaignId = mgrState.editing.id;
         const r = await mgrApi(payload);
         if (r && r.ok) {
