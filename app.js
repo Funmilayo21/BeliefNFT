@@ -1162,7 +1162,7 @@ const BeliefDiscord = (function () {
         try { win.location.href = r.url; } catch (e) { win = window.open(r.url, "belief_discord", "width=520,height=720"); }
         if (!win) { finish({ ok: false, configured: true, error: "Popup blocked — allow popups for this site and try again.", url: r.url }); return; }
         if (onUpdate) onUpdate("Waiting for Discord authorization…");
-        poll = setInterval(pollOnce, 1200);
+        poll = setInterval(pollOnce, 1000);
         window.addEventListener("focus", onFocus);
         document.addEventListener("visibilitychange", onVis);
         let closedAt = 0, closedChecks = 0;
@@ -1205,7 +1205,8 @@ const BeliefDiscordPanel = (function () {
     return new Promise(async (resolve) => {
       // Open the popup synchronously inside the click so browsers do not block it.
       let win = null;
-      try { win = window.open("about:blank", "belief_discord_conn", "width=520,height=720"); } catch (e) { win = null; }
+      const winName = "belief_discord_conn_" + Date.now();
+      try { win = window.open("about:blank", winName, "width=520,height=720"); } catch (e) { win = null; }
       try {
         const r = await api({ action: "panelDiscordAuthUrl", panelRole: panelRole });
         if (!r || !r.ok) {
@@ -1257,26 +1258,27 @@ const BeliefDiscordPanel = (function () {
           resolve({ ok: false, error: "Popup blocked — allow popups for this site and try again.", url: r.url });
           return;
         }
-        try { win.location.href = r.url; } catch (e) { win = window.open(r.url, "belief_discord_conn", "width=520,height=720"); }
+        try { win.location.href = r.url; } catch (e) { win = window.open(r.url, winName, "width=520,height=720"); }
         if (!win) { finish({ ok: false, error: "Popup blocked — allow popups for this site and try again.", url: r.url }); return; }
         if (onUpdate) onUpdate("Waiting for Discord authorization…");
         poll = setInterval(pollOnce, 1200);
         window.addEventListener("focus", onFocus);
         document.addEventListener("visibilitychange", onVis);
         // When the popup closes, check status immediately a few times (mobile tabs freeze timers).
-        let closedAt = 0, closedChecks = 0;
+        let closedAt = 0;
         closeWatch = setInterval(async () => {
           if (done) return;
           let isClosed = false;
           try { isClosed = !!(win && win.closed); } catch (e) { isClosed = false; }
-          if (!isClosed) { closedAt = 0; closedChecks = 0; return; }
+          if (!isClosed) { closedAt = 0; return; }
           if (!closedAt) closedAt = Date.now();
-          if (Date.now() - closedAt < 200) return;
-          closedChecks++;
+          // Mobile browsers report the popup/tab as closed even while the user is
+          // still authorizing. Keep polling for 60s before giving up.
+          if (Date.now() - closedAt < 60000) { pollOnce(); return; }
           await pollOnce();
           if (done) return;
-          if (closedChecks >= 4) finish({ ok: false, error: "The Discord window closed before the connection finished. Please press Connect Discord and try again." });
-        }, 900);
+          finish({ ok: false, error: "Discord was not authorized in time. Press Connect Discord and try again." });
+        }, 1500);
         timer = setTimeout(async () => {
           await pollOnce();
           finish({ ok: false, error: "Discord connection timed out. Please try again." });
@@ -6600,11 +6602,11 @@ $$("[data-scroll]").forEach((a) => {
         adDiscordMsg((res && res.error) || "Discord connection failed.", "err");
         return;
       }
-      // Refresh right away; retry briefly until servers load (fresh connection row).
-      for (let attempt = 0; attempt < 4; attempt++) {
+      // Refresh right away; retry until servers load (fresh connection row).
+      for (let attempt = 0; attempt < 8; attempt++) {
         await adRefreshDiscordConnection(true);
         if (_adDiscordGuilds.length) break;
-        await new Promise((r) => setTimeout(r, 700));
+        await new Promise((r) => setTimeout(r, 800));
       }
       adDiscordMsg(_adDiscordGuilds.length ? "Discord connected." : "Discord connected — press Refresh if servers don’t appear.", _adDiscordGuilds.length ? "ok" : "warn");
     } catch (e) { adDiscordMsg((e && e.message) || "Discord connection failed.", "err"); }
@@ -7943,10 +7945,10 @@ $$("[data-scroll]").forEach((a) => {
         loadBtn.disabled = false; loadBtn.textContent = _cbDiscordConnected ? "Refresh servers" : "Connect Discord";
         if (!res || !res.ok) { cbDiscordMsg((res && res.error) || "Discord connection failed.", "err"); return; }
         // Fresh connection: load status + servers (+ saved server channels/roles) with retries.
-        for (let attempt = 0; attempt < 4; attempt++) {
+        for (let attempt = 0; attempt < 8; attempt++) {
           await cbRefreshConnection(true);
           if (_cbGuilds.length) break;
-          await new Promise((r) => setTimeout(r, 700));
+          await new Promise((r) => setTimeout(r, 800));
         }
         if (!_cbGuilds.length) cbDiscordMsg("Connected, but no servers loaded yet — press Refresh servers.", "warn");
         return;
@@ -8024,7 +8026,6 @@ $$("[data-scroll]").forEach((a) => {
       const inp = document.getElementById("cbDiscordManualGuild");
       const gid = ((inp && inp.value) || "").trim();
       if (!/^[0-9]{5,25}$/.test(gid)) { cbDiscordMsg("Enter a valid Discord Server ID (numbers only — right-click the server → Copy Server ID).", "err"); return; }
-      if (!_cbDiscordConnected) { cbDiscordMsg("Connect Discord first, then load the server.", "err"); return; }
       cbDiscordMsg("Loading server…", "ok");
       if (!_cbGuilds.some((g) => g.id === gid)) _cbGuilds.push({ id: gid, name: "Server " + gid.slice(-4), canManage: true, botIn: true });
       cbFillGuilds(gid);
