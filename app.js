@@ -4,6 +4,103 @@
    - Only plays after a user gesture (browser autoplay rules).
    - Mute state persists in localStorage ("belief_sound_muted").
    ========================================================== */
+/* ==========================================================
+   BELIEF — Web Push notifications (campaigns going live)
+   - Registers /sw.js (push only), subscribes with the VAPID key,
+     stores the subscription in the backend (PushSubscriptions sheet).
+   - Bell button in the header toggles notifications on/off.
+   ========================================================== */
+(function () {
+  var VAPID_PUBLIC_KEY = "BOm4EINC01Vfj7OPp6ES3r7apaY55Pi_gaJ6bGPqrhhWR7DxWOy5KycB1HWAvyl9QVs_wVQvRHhc_5jEqCWyasw";
+  var LS = "belief_push_on";
+  function supported() {
+    return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  }
+  function b64ToU8(str) {
+    var pad = "=".repeat((4 - (str.length % 4)) % 4);
+    var bin = atob((str + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function api(action, params) {
+    return new Promise(function (resolve) {
+      if (!CONFIG.endpoint) { resolve({ ok: false }); return; }
+      var flat = { action: action };
+      Object.keys(params || {}).forEach(function (k) { flat[k] = params[k]; });
+      var qs = new URLSearchParams(flat).toString();
+      fetch(CONFIG.endpoint + (CONFIG.endpoint.indexOf("?") === -1 ? "?" : "&") + qs, { method: "GET" })
+        .then(function (r) { return r.json(); }).then(resolve).catch(function () { resolve({ ok: false }); });
+    });
+  }
+  function updateBtn(on) {
+    var b = document.getElementById("navBellBtn");
+    if (!b) return;
+    b.classList.toggle("off", !on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    var ico = b.querySelector(".nav-bell-ico");
+    if (ico) ico.textContent = on ? "🔔" : "🔕";
+    b.title = on ? "Notifications on — click to turn off" : "Notifications off — click to get alerted when a campaign goes live";
+  }
+  function saveSub(sub) {
+    var j = sub.toJSON ? sub.toJSON() : sub;
+    return api("pushSubscribe", { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 180) });
+  }
+  function enable() {
+    if (!supported()) { alert("This browser does not support push notifications."); return Promise.resolve(false); }
+    return Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") { updateBtn(false); return false; }
+      return navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function () {
+        return navigator.serviceWorker.ready;
+      }).then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          if (sub) return sub;
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID_PUBLIC_KEY) });
+        });
+      }).then(function (sub) {
+        return saveSub(sub).then(function (r) {
+          if (r && r.ok) { try { localStorage.setItem(LS, "1"); } catch (e) {} updateBtn(true); return true; }
+          return false;
+        });
+      }).catch(function () { updateBtn(false); return false; });
+    });
+  }
+  function disable() {
+    try { localStorage.setItem(LS, "0"); } catch (e) {}
+    updateBtn(false);
+    if (!supported()) return Promise.resolve();
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      if (!sub) return;
+      var ep = sub.endpoint;
+      return sub.unsubscribe().then(function () { return api("pushUnsubscribe", { endpoint: ep }); });
+    }).catch(function () {});
+  }
+  function init() {
+    var b = document.getElementById("navBellBtn");
+    if (!supported()) { if (b) b.style.display = "none"; return; }
+    updateBtn(false);
+    if (Notification.permission === "granted") {
+      navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+        if (sub) {
+          updateBtn(true);
+          if (CONFIG.endpoint) saveSub(sub);
+        } else if (localStorage.getItem(LS) === "1") {
+          enable();
+        }
+      }).catch(function () {});
+    }
+    if (b) b.addEventListener("click", function () {
+      var on = b.getAttribute("aria-pressed") === "true";
+      if (on) disable(); else enable();
+    });
+  }
+  window.BeliefPush = { enable: enable, disable: disable };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
 (function () {
   var SOUNDS = ["click", "connect", "claim", "win", "lose", "swap", "error"];
   var cache = {};
@@ -6618,6 +6715,16 @@ $$("[data-scroll]").forEach((a) => {
     if (!v) return;
     try { await navigator.clipboard.writeText(v); $("#adDiscordCopyInvite").textContent = "Copied!"; setTimeout(() => { $("#adDiscordCopyInvite").textContent = "Copy"; }, 1200); }
     catch (e) { try { out.select(); document.execCommand("copy"); } catch (e2) {} }
+  });
+  if ($("#adPushTestBtn")) $("#adPushTestBtn").addEventListener("click", async () => {
+    const btn = $("#adPushTestBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Sending…"; }
+    try {
+      const r = await adminApi({ action: "pushTest", title: "BELIEF test notification", body: "Push notifications are working.", url: "/" });
+      if (r && r.ok) adDiscordMsg("Test notification sent to " + (r.sent || 0) + " device" + ((r.sent || 0) === 1 ? "" : "s") + (r.total === 0 ? " (no subscribers yet — press the 🔔 bell on the site to enable)." : "."), (r.sent || 0) ? "ok" : "warn");
+      else adDiscordMsg((r && r.error) || "Couldn’t send the test notification.", "err");
+    } catch (e) { adDiscordMsg((e && e.message) || "Couldn’t send the test notification.", "err"); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = "Send test notification"; } }
   });
   if ($("#adDiscordSaveBtn")) $("#adDiscordSaveBtn").addEventListener("click", adSaveDiscordSettings);
   if ($("#adDiscordTestBtn")) $("#adDiscordTestBtn").addEventListener("click", adTestDiscord);
