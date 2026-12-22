@@ -1238,7 +1238,7 @@ const BeliefDiscordPanel = (function () {
           if (done || checking) return;
           checking = true;
           try {
-            const c = await api({ action: "panelDiscordStatus", panelRole: panelRole });
+            const c = await api({ action: "panelDiscordStatus", panelRole: panelRole, fresh: "1" });
             if (c && c.ok && c.connected) finish({ ok: true, connection: c });
             else if (c && c.ok && !c.connected && c.error && c.lastState === state) finish({ ok: false, error: c.error });
           } catch (e) {}
@@ -1246,8 +1246,12 @@ const BeliefDiscordPanel = (function () {
         };
         pending[state] = (msg) => {
           if (!msg || msg.state !== state) return;
-          if (msg.ok) pollOnce();
-          else finish({ ok: false, error: "Discord connection was cancelled or failed." });
+          if (msg.ok) {
+            // Callback finished: give the sheet a moment, then poll a few times fast.
+            let tries = 0;
+            const kick = () => { if (done) return; tries++; pollOnce().then(() => { if (!done && tries < 6) setTimeout(kick, 500); }); };
+            kick();
+          } else finish({ ok: false, error: "Discord connection was cancelled or failed." });
         };
         if (!win) {
           resolve({ ok: false, error: "Popup blocked — allow popups for this site and try again.", url: r.url });
@@ -6415,7 +6419,7 @@ $$("[data-scroll]").forEach((a) => {
       const savedGuild = ($("#adDiscordGuild") && $("#adDiscordGuild").value || "").trim();
       const wantGuild = (loadGuilds !== false && /^[0-9]{5,25}$/.test(savedGuild)) ? savedGuild : "";
       // Single round-trip: status + servers (+ channels/roles when a server is saved).
-      const bundle = await adminApi({ action: "panelDiscordBundle", panelRole: "admin", guildId: wantGuild });
+      const bundle = await adminApi({ action: "panelDiscordBundle", panelRole: "admin", guildId: wantGuild, fresh: loadGuilds !== false ? "1" : "" });
       const st = bundle && bundle.status;
       if (!(st && st.ok && st.connected)) {
         if (st && st.ok === false) {
@@ -7889,7 +7893,7 @@ $$("[data-scroll]").forEach((a) => {
       const discBtn = document.getElementById("cbDiscordDisconnectBtn");
       try {
         const wantGuild = (autoLoad && /^[0-9]{5,25}$/.test(String(savedGuild || ""))) ? savedGuild : "";
-        const bundle = await mgrApi({ action: "panelDiscordBundle", panelRole: "manager", guildId: wantGuild });
+        const bundle = await mgrApi({ action: "panelDiscordBundle", panelRole: "manager", guildId: wantGuild, fresh: autoLoad ? "1" : "" });
         const st = bundle && bundle.status;
         if (st && st.ok && st.connected) {
           _cbDiscordConnected = true;
