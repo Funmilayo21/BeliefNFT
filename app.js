@@ -6593,8 +6593,13 @@ $$("[data-scroll]").forEach((a) => {
         adDiscordMsg((res && res.error) || "Discord connection failed.", "err");
         return;
       }
-      await adRefreshDiscordConnection(true);
-      adDiscordMsg("Discord connected.", "ok");
+      // Refresh right away; retry briefly until servers load (fresh connection row).
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await adRefreshDiscordConnection(true);
+        if (_adDiscordGuilds.length) break;
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      adDiscordMsg(_adDiscordGuilds.length ? "Discord connected." : "Discord connected — press Refresh if servers don’t appear.", _adDiscordGuilds.length ? "ok" : "warn");
     } catch (e) { adDiscordMsg((e && e.message) || "Discord connection failed.", "err"); }
     finally { if (btn) { btn.disabled = false; btn.textContent = (btn.textContent === "Connecting…" ? "Connect Discord" : btn.textContent); } }
   }
@@ -7921,6 +7926,14 @@ $$("[data-scroll]").forEach((a) => {
         catch (e) { res = { ok: false, error: (e && e.message) || "Discord connection failed." }; }
         loadBtn.disabled = false; loadBtn.textContent = _cbDiscordConnected ? "Refresh servers" : "Connect Discord";
         if (!res || !res.ok) { cbDiscordMsg((res && res.error) || "Discord connection failed.", "err"); return; }
+        // Fresh connection: load status + servers (+ saved server channels/roles) with retries.
+        for (let attempt = 0; attempt < 4; attempt++) {
+          await cbRefreshConnection(true);
+          if (_cbGuilds.length) break;
+          await new Promise((r) => setTimeout(r, 700));
+        }
+        if (!_cbGuilds.length) cbDiscordMsg("Connected, but no servers loaded yet — press Refresh servers.", "warn");
+        return;
       }
       await cbRefreshConnection(false);
       await cbLoadGuildsFromConnection(savedGuild);
@@ -7983,6 +7996,20 @@ $$("[data-scroll]").forEach((a) => {
         if (box) { box.innerHTML = 'The bot is not in this server yet — add it with <b>View Channels + Send Messages</b>: ' + (g.inviteUrl ? '<a href="' + esc(g.inviteUrl) + '" target="_blank" rel="noopener" style="text-decoration:underline">Add bot to this server ↗</a>' : '') + (g.adminInviteUrl ? ' · <a href="' + esc(g.adminInviteUrl) + '" target="_blank" rel="noopener" style="text-decoration:underline">Add bot with Administrator ↗</a>' : ''); box.className = "msg show err"; }
       }
       await cbLoadChannels(gsel.value, "");
+    });
+    const manualBtn = document.getElementById("cbDiscordUseManualGuild");
+    if (manualBtn) manualBtn.addEventListener("click", async () => {
+      const inp = document.getElementById("cbDiscordManualGuild");
+      const gid = ((inp && inp.value) || "").trim();
+      if (!/^[0-9]{5,25}$/.test(gid)) { cbDiscordMsg("Enter a valid Discord Server ID (numbers only — right-click the server → Copy Server ID).", "err"); return; }
+      if (!_cbDiscordConnected) { cbDiscordMsg("Connect Discord first, then load the server.", "err"); return; }
+      cbDiscordMsg("Loading server…", "ok");
+      if (!_cbGuilds.some((g) => g.id === gid)) _cbGuilds.push({ id: gid, name: "Server " + gid.slice(-4), canManage: true, botIn: true });
+      cbFillGuilds(gid);
+      const gsel2 = document.getElementById("cbDiscordGuild");
+      if (gsel2) gsel2.value = gid;
+      await cbLoadChannels(gid, "");
+      cbDiscordMsg(_cbChannels.length ? ("Loaded " + _cbChannels.length + " channel" + (_cbChannels.length === 1 ? "" : "s") + ".") : "No channels loaded for that server — make sure the bot is in it.", _cbChannels.length ? "ok" : "warn");
     });
     const wselEl = document.getElementById("cbDiscordWinnersChannel");
     if (wselEl) wselEl.addEventListener("change", () => {
