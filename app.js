@@ -1162,7 +1162,8 @@ const BeliefDiscord = (function () {
         try { win.location.href = r.url; } catch (e) { win = window.open(r.url, "belief_discord", "width=520,height=720"); }
         if (!win) { finish({ ok: false, configured: true, error: "Popup blocked — allow popups for this site and try again.", url: r.url }); return; }
         if (onUpdate) onUpdate("Waiting for Discord authorization…");
-        poll = setInterval(pollOnce, 1000);
+        setTimeout(pollOnce, 2500);
+        poll = setInterval(pollOnce, 600);
         window.addEventListener("focus", onFocus);
         document.addEventListener("visibilitychange", onVis);
         let closedAt = 0, closedChecks = 0;
