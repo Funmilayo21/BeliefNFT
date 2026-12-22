@@ -6162,28 +6162,50 @@ $$("[data-scroll]").forEach((a) => {
     if (wsel) wsel.innerHTML = build(wsel.value || "");
   }
   function adRoleCsv() { return (($("#adDiscordRole") && $("#adDiscordRole").value) || "").split(",").map((x) => x.trim()).filter(Boolean); }
+  function adRoleChecked() {
+    return Array.from(document.querySelectorAll("#adDiscordRoleList .ad-role-check:checked")).map((cb) => ({ id: String(cb.dataset.roleId || ""), name: String(cb.dataset.roleName || "") }));
+  }
   function adFillDiscordRoles() {
-    const sel = $("#adDiscordRoleSelect");
-    if (!sel) return;
+    const list = $("#adDiscordRoleList");
     const want = adRoleCsv().map((x) => x.toLowerCase());
-    if (!_adDiscordRoles.length) {
-      sel.innerHTML = '<option value="">Connect Discord and pick a server to load roles</option>';
-    } else {
-      sel.innerHTML = _adDiscordRoles.map((ro) => {
-        const picked = want.indexOf(String(ro.id).toLowerCase()) >= 0 || want.indexOf(String(ro.name).toLowerCase()) >= 0;
-        return '<option value="' + esc(ro.name) + '"' + (picked ? " selected" : "") + '>' + esc(ro.name) + '</option>';
-      }).join("");
-    }
-    const box = $("#adDiscordRoleTickets");
-    if (box) {
-      if (!_adDiscordRoles.length) { box.textContent = "Pick a server to load roles."; }
-      else {
-        box.innerHTML = _adDiscordRoles.map((ro) => {
-          const found = _adRoleTickets.find((t) => String(t.role).toLowerCase() === String(ro.id).toLowerCase() || String(t.role).toLowerCase() === String(ro.name).toLowerCase());
-          return '<div class="row" style="align-items:center;gap:8px;margin-top:6px"><span style="min-width:160px">' + esc(ro.name) + '</span><input class="input mono ad-role-tickets" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '" type="number" min="1" max="100" step="1" placeholder="1" value="' + (found ? esc(found.tickets) : "") + '" style="max-width:110px"></div>';
+    if (list) {
+      if (!_adDiscordRoles.length) {
+        list.innerHTML = '<span class="copy-hint">' + (want.length ? "Saved: " + esc(adRoleCsv().join(", ")) : "Connect Discord and pick a server to load roles.") + '</span>';
+      } else {
+        const ids = _adDiscordRoles.map((r) => String(r.id).toLowerCase());
+        const names = _adDiscordRoles.map((r) => String(r.name).toLowerCase());
+        let html = _adDiscordRoles.map((ro) => {
+          const picked = want.indexOf(String(ro.id).toLowerCase()) >= 0 || want.indexOf(String(ro.name).toLowerCase()) >= 0;
+          return '<label class="role-chip"><input type="checkbox" class="ad-role-check" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '"' + (picked ? " checked" : "") + '><span>' + esc(ro.name) + '</span></label>';
         }).join("");
+        adRoleCsv().forEach((v) => {
+          if (ids.indexOf(v.toLowerCase()) < 0 && names.indexOf(v.toLowerCase()) < 0) {
+            html += '<label class="role-chip"><input type="checkbox" class="ad-role-check" data-role-id="' + esc(v) + '" data-role-name="' + esc(v) + '" checked><span>' + esc(v) + '</span></label>';
+          }
+        });
+        list.innerHTML = html;
+        list.querySelectorAll(".ad-role-check").forEach((cb) => cb.addEventListener("change", adSyncRolesFromChecks));
       }
     }
+    adRenderRoleTickets();
+  }
+  function adSyncRolesFromChecks() {
+    const checked = adRoleChecked();
+    const hid = $("#adDiscordRole");
+    if (hid) hid.value = checked.map((c) => c.name).join(",");
+    adRenderRoleTickets();
+  }
+  function adRenderRoleTickets() {
+    const box = $("#adDiscordRoleTickets");
+    if (!box) return;
+    if (!_adDiscordRoles.length) { box.textContent = "Pick a server to load roles."; return; }
+    const checked = adRoleChecked();
+    if (!checked.length) { box.textContent = "Tick roles above to set tickets."; return; }
+    box.innerHTML = checked.map((c) => {
+      const ro = _adDiscordRoles.find((r) => String(r.id) === c.id) || { id: c.id, name: c.name };
+      const found = _adRoleTickets.find((t) => String(t.role).toLowerCase() === String(ro.id).toLowerCase() || String(t.role).toLowerCase() === String(ro.name).toLowerCase());
+      return '<div class="role-ticket-row"><span>' + esc(ro.name) + '</span><input class="input mono ad-role-tickets" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '" type="number" min="1" max="100" step="1" placeholder="1" value="' + (found ? esc(found.tickets) : "") + '"></div>';
+    }).join("");
   }
   function adCollectRoleTickets() {
     const out = [];
@@ -6193,13 +6215,18 @@ $$("[data-scroll]").forEach((a) => {
     });
     return out;
   }
+  function adDcCacheGet(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } }
+  function adDcCacheSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
   async function adLoadDiscordRoles(guildId) {
     _adDiscordRoles = [];
     adFillDiscordRoles();
     if (!guildId) return;
+    const ck = "belief_dc_roles_" + guildId;
+    const cached = adDcCacheGet(ck, []);
+    if (Array.isArray(cached) && cached.length) { _adDiscordRoles = cached; adFillDiscordRoles(); }
     try {
       const r = await adminApi({ action: "adminDiscordRoles", guildId: guildId });
-      if (r && r.ok) { _adDiscordRoles = r.roles || []; adFillDiscordRoles(); }
+      if (r && r.ok) { _adDiscordRoles = r.roles || []; adDcCacheSet(ck, _adDiscordRoles); adFillDiscordRoles(); }
       else {
         const box = $("#adDiscordMsg");
         if (box) { box.innerHTML = adDiscordErrHtml(r && r.error ? r : { error: "Couldn’t load roles." }); box.className = "msg show err"; box.style.marginTop = "0"; }
@@ -6210,10 +6237,15 @@ $$("[data-scroll]").forEach((a) => {
     _adDiscordChannels = [];
     adFillDiscordChannels(selectedChannelId || "");
     if (!guildId) return;
+    const ckCh = "belief_dc_channels_" + guildId;
+    const cachedCh = adDcCacheGet(ckCh, []);
+    if (Array.isArray(cachedCh) && cachedCh.length) { _adDiscordChannels = cachedCh; adFillDiscordChannels(selectedChannelId || ""); }
+    const pRoles = adLoadDiscordRoles(guildId);
     try {
       const r = await adminApi({ action: "adminDiscordChannels", guildId: guildId });
       if (r && r.ok) {
         _adDiscordChannels = r.channels || [];
+        adDcCacheSet(ckCh, _adDiscordChannels);
         adFillDiscordChannels(selectedChannelId || "");
         const wsel = $("#adDiscordWinnersChannelSelect");
         const wcn = $("#adDiscordWinnersChannelName");
@@ -6226,7 +6258,7 @@ $$("[data-scroll]").forEach((a) => {
         if (box) { box.innerHTML = adDiscordErrHtml(r && r.error ? r : { error: "Couldn’t load channels." }); box.className = "msg show err"; box.style.marginTop = "0"; }
       }
     } catch (e) { adDiscordMsg((e && e.message) || "Couldn’t load channels.", "err"); }
-    await adLoadDiscordRoles(guildId);
+    await pRoles;
   }
   let _adConnRefreshing = false;
   let _adConnLastAt = 0;
@@ -6548,11 +6580,27 @@ $$("[data-scroll]").forEach((a) => {
   });
   if ($("#adDiscordConnectBtn")) $("#adDiscordConnectBtn").addEventListener("click", adConnectDiscord);
   if ($("#adDiscordDisconnectBtn")) $("#adDiscordDisconnectBtn").addEventListener("click", async () => {
+    // Optimistic: show disconnected immediately, then confirm with the backend.
+    const stateEl = $("#adDiscordConnState");
+    const discBtn = $("#adDiscordDisconnectBtn");
+    const cbtn = $("#adDiscordConnectBtn");
+    _adConnWasConnected = false;
+    _adDiscordGuilds = [];
+    _adDiscordChannels = [];
+    _adDiscordRoles = [];
+    if (stateEl) stateEl.textContent = "Not connected — connect your Discord to list your servers.";
+    if (discBtn) discBtn.hidden = true;
+    if (cbtn) cbtn.textContent = "Connect Discord";
+    adFillDiscordServers("");
+    adFillDiscordChannels("");
+    adFillDiscordRoles();
     try {
       await adminApi({ action: "panelDiscordDisconnect", panelRole: "admin" });
-      await adRefreshDiscordConnection(false);
       adDiscordMsg("Discord disconnected.", "ok");
-    } catch (e) { adDiscordMsg((e && e.message) || "Couldn’t disconnect Discord.", "err"); }
+    } catch (e) {
+      adDiscordMsg((e && e.message) || "Couldn’t disconnect Discord.", "err");
+      await adRefreshDiscordConnection(false);
+    }
   });
   if ($("#adDiscordServerSelect")) $("#adDiscordServerSelect").addEventListener("change", async () => {
     const sel = $("#adDiscordServerSelect");
@@ -6573,11 +6621,7 @@ $$("[data-scroll]").forEach((a) => {
     const cn = $("#adDiscordChannelName");
     if (cn) cn.value = ch ? ch.name : "";
   });
-  if ($("#adDiscordRoleSelect")) $("#adDiscordRoleSelect").addEventListener("change", () => {
-    const sel = $("#adDiscordRoleSelect");
-    const hid = $("#adDiscordRole");
-    if (hid) hid.value = sel ? Array.from(sel.selectedOptions).map((o) => o.value).filter(Boolean).join(",") : "";
-  });
+
   if ($("#adDiscordWinnersChannelSelect")) $("#adDiscordWinnersChannelSelect").addEventListener("change", () => {
     const sel = $("#adDiscordWinnersChannelSelect");
     const ch = _adDiscordChannels.find((x) => x.id === (sel ? sel.value : ""));
@@ -7264,7 +7308,8 @@ $$("[data-scroll]").forEach((a) => {
           '<div class="field"><label for="cbDiscordWinnersChannel">Winners list channel (optional)</label><select class="input" id="cbDiscordWinnersChannel"><option value="">— Pick a server first —</option></select></div>' +
         '</div>' +
         '<input type="hidden" id="cbDiscordWinnersChannelName" value="">' +
-        '<div class="field" style="margin-top:12px"><label>Auto-raffle role tickets (optional)</label><div id="cbDiscordRoleTickets" class="copy-hint">Pick a server to load roles.</div><div class="copy-hint" style="margin-top:6px">Give a role more tickets to increase its members’ chance in the auto-raffle. Roles without a ticket count use 1 ticket.</div></div>' +
+        '<div class="field" style="margin-top:12px"><label>Roles — tick to set tickets (optional)</label><div id="cbDiscordRoleList" class="role-pick"><span class="copy-hint">Pick a server to load roles.</span></div></div>' +
+        '<div class="field" style="margin-top:12px"><label>Auto-raffle role tickets</label><div id="cbDiscordRoleTickets" class="copy-hint">Tick roles above to set tickets.</div><div class="copy-hint" style="margin-top:6px">Give a role more tickets to increase its members’ chance in the auto-raffle. Roles without a ticket count use 1 ticket.</div></div>' +
         '<div class="row" style="margin-top:12px;gap:14px;flex-wrap:wrap">' +
           '<label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink-soft);font-family:var(--mono)"><input type="checkbox" id="cbDiscordAnnounce"' + (c.discordAnnounce === false ? "" : " checked") + '> Auto-post campaign when launched</label>' +
           '<label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink-soft);font-family:var(--mono)"><input type="checkbox" id="cbDiscordWinners"' + (c.discordWinners === false ? "" : " checked") + '> Auto-post winners when raffled/ended</label>' +
@@ -7378,13 +7423,34 @@ $$("[data-scroll]").forEach((a) => {
     if (el.multiple) return Array.from(el.selectedOptions || []).map((o) => o.value).filter(Boolean).join(",");
     return (el.value || "").trim();
   }
+  function cbCheckedRoles() {
+    return Array.from(document.querySelectorAll("#cbDiscordRoleList .cb-role-check:checked")).map((cb) => ({ id: String(cb.dataset.roleId || ""), name: String(cb.dataset.roleName || "") }));
+  }
   function cbFillRoleTickets() {
+    const list = document.getElementById("cbDiscordRoleList");
+    const box = document.getElementById("cbDiscordRoleTickets");
+    if (!list) return;
+    if (!_cbDiscordRoles.length) {
+      list.innerHTML = '<span class="copy-hint">Pick a server to load roles.</span>';
+      if (box) box.textContent = "Pick a server to load roles.";
+      return;
+    }
+    list.innerHTML = _cbDiscordRoles.map((ro) => {
+      const found = _cbRoleTickets.find((t) => String(t.role).toLowerCase() === String(ro.id).toLowerCase() || String(t.role).toLowerCase() === String(ro.name).toLowerCase());
+      return '<label class="role-chip"><input type="checkbox" class="cb-role-check" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '"' + (found ? " checked" : "") + '><span>' + esc(ro.name) + '</span></label>';
+    }).join("");
+    list.querySelectorAll(".cb-role-check").forEach((cb) => cb.addEventListener("change", cbFillTicketInputs));
+    cbFillTicketInputs();
+  }
+  function cbFillTicketInputs() {
     const box = document.getElementById("cbDiscordRoleTickets");
     if (!box) return;
-    if (!_cbDiscordRoles.length) { box.textContent = "Pick a server to load roles."; return; }
-    box.innerHTML = _cbDiscordRoles.map((ro) => {
+    const checked = cbCheckedRoles();
+    if (!checked.length) { box.textContent = "Tick roles above to set tickets."; return; }
+    box.innerHTML = checked.map((c) => {
+      const ro = _cbDiscordRoles.find((r) => String(r.id) === c.id) || { id: c.id, name: c.name };
       const found = _cbRoleTickets.find((t) => String(t.role).toLowerCase() === String(ro.id).toLowerCase() || String(t.role).toLowerCase() === String(ro.name).toLowerCase());
-      return '<div class="row" style="align-items:center;gap:8px;margin-top:6px"><span style="min-width:160px">' + esc(ro.name) + '</span><input class="input mono cb-role-tickets" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '" type="number" min="1" max="100" step="1" placeholder="1" value="' + (found ? esc(found.tickets) : "") + '" style="max-width:110px"></div>';
+      return '<div class="role-ticket-row"><span>' + esc(ro.name) + '</span><input class="input mono cb-role-tickets" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '" type="number" min="1" max="100" step="1" placeholder="1" value="' + (found ? esc(found.tickets) : "") + '"></div>';
     }).join("");
   }
   function cbCollectRoleTickets() {
@@ -7408,10 +7474,15 @@ $$("[data-scroll]").forEach((a) => {
     cbFillRoleTickets();
     cbRefreshTaskRoleSelects();
     if (!guildId) return;
+    const ck = "belief_dc_roles_" + guildId;
+    let cached = [];
+    try { cached = JSON.parse(localStorage.getItem(ck) || "[]"); } catch (e) { cached = []; }
+    if (Array.isArray(cached) && cached.length) { _cbDiscordRoles = cached; cbFillRoleTickets(); cbRefreshTaskRoleSelects(); }
     try {
       const r = await mgrApi({ action: "managerDiscordRoles", guildId: guildId });
       if (r && r.ok) {
         _cbDiscordRoles = r.roles || [];
+        try { localStorage.setItem(ck, JSON.stringify(_cbDiscordRoles)); } catch (e) {}
         cbFillRoleTickets();
         cbRefreshTaskRoleSelects();
       } else {
@@ -7437,9 +7508,14 @@ $$("[data-scroll]").forEach((a) => {
     _cbChannels = [];
     cbFillChannels(selectedChannelId || "");
     if (!guildId) return;
+    const ckCh = "belief_dc_channels_" + guildId;
+    let cachedCh = [];
+    try { cachedCh = JSON.parse(localStorage.getItem(ckCh) || "[]"); } catch (e) { cachedCh = []; }
+    if (Array.isArray(cachedCh) && cachedCh.length) { _cbChannels = cachedCh; cbFillChannels(selectedChannelId || ""); }
+    const pRoles = cbLoadRoles(guildId);
     try {
       const r = await mgrApi({ action: "managerDiscordChannels", guildId: guildId });
-      if (r && r.ok) { _cbChannels = r.channels || []; cbFillChannels(selectedChannelId || ""); }
+      if (r && r.ok) { _cbChannels = r.channels || []; try { localStorage.setItem(ckCh, JSON.stringify(_cbChannels)); } catch (e) {} cbFillChannels(selectedChannelId || ""); }
       else {
         const box = document.getElementById("cbDiscordMsg");
         if (box) {
@@ -7448,7 +7524,7 @@ $$("[data-scroll]").forEach((a) => {
         }
       }
     } catch (e) { cbDiscordMsg((e && e.message) || "Couldn’t load channels.", "err"); }
-    await cbLoadRoles(guildId);
+    await pRoles;
   }
   function cbDiscordPayload() {
     const gsel = document.getElementById("cbDiscordGuild");
@@ -7580,6 +7656,15 @@ $$("[data-scroll]").forEach((a) => {
     const discBtn = document.getElementById("cbDiscordDisconnectBtn");
     if (discBtn) discBtn.addEventListener("click", async () => {
       try {
+        // Optimistic: show disconnected immediately.
+        _cbGuilds = []; _cbChannels = []; _cbDiscordRoles = [];
+        _cbDiscordConnected = false;
+        const stEl = document.getElementById("cbDiscordConnState");
+        if (stEl) stEl.textContent = "Not connected — connect your Discord to list your servers.";
+        discBtn.hidden = true;
+        cbFillGuilds("", "— Connect Discord first —");
+        cbFillChannels("");
+        cbFillRoleTickets();
         await mgrApi({ action: "panelDiscordDisconnect", panelRole: "manager" });
         _cbGuilds = []; _cbChannels = [];
         _cbDiscordConnected = false;

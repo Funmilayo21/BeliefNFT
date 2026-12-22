@@ -30,6 +30,15 @@
 <link rel="stylesheet" href="styles.css">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
+<style>
+.role-pick{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto;padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.03)}
+.role-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border:1px solid rgba(255,255,255,.14);border-radius:999px;font-size:12px;line-height:1.2;cursor:pointer;user-select:none;white-space:nowrap;color:var(--ink-soft)}
+.role-chip input{margin:0;width:13px;height:13px;accent-color:#c8ff00;cursor:pointer}
+.role-chip:has(input:checked){border-color:#c8ff00;color:#f6f1e6;background:rgba(200,255,0,.08)}
+.role-ticket-row{display:flex;align-items:center;gap:8px;margin-top:6px}
+.role-ticket-row span{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.role-ticket-row input.ad-role-tickets,.role-ticket-row input.cb-role-tickets{width:64px!important;max-width:64px!important;padding:5px 7px!important;font-size:12px;text-align:center}
+</style>
 <script src="discord-init.js"></script>
 </head>
 <body id="top">
@@ -1260,8 +1269,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
             </div>
             <input type="hidden" id="adDiscordWinnersChannelName" value="">
             <input type="hidden" id="adDiscordChannelName" value="">
-            <div class="field" style="margin-top:12px"><label for="adDiscordRoleSelect">Required role(s) — pick one or more (optional)</label><select class="input" id="adDiscordRoleSelect" multiple size="6"><option value="">Connect Discord and pick a server to load roles</option></select><input type="hidden" id="adDiscordRole" value=""></div>
-            <div class="field" style="margin-top:12px"><label>Auto-raffle role tickets (optional)</label><div id="adDiscordRoleTickets" class="copy-hint">Pick a server to load roles.</div><div class="copy-hint" style="margin-top:6px">Give a role more tickets to increase its members’ chance in the auto-raffle. Roles without a ticket count use 1 ticket.</div></div>
+            <div class="field" style="margin-top:12px"><label>Required role(s) — tick one or more (optional)</label><div id="adDiscordRoleList" class="role-pick"><span class="copy-hint">Connect Discord and pick a server to load roles.</span></div><input type="hidden" id="adDiscordRole" value=""></div>
+            <div class="field" style="margin-top:12px"><label>Auto-raffle role tickets (optional)</label><div id="adDiscordRoleTickets" class="copy-hint">Tick roles above to set tickets.</div><div class="copy-hint" style="margin-top:6px">Give a role more tickets to increase its members’ chance in the auto-raffle. Roles without a ticket count use 1 ticket.</div></div>
           </div>
           <div class="form-grid" style="margin-top:12px">
             <div class="field"><label for="adDiscordGuild">Discord server / guild ID</label><input class="input mono" id="adDiscordGuild" type="text" placeholder="e.g. 123456789012345678" autocomplete="off" spellcheck="false"></div>
