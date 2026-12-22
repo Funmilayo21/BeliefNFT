@@ -6412,10 +6412,13 @@ $$("[data-scroll]").forEach((a) => {
     const stateEl = $("#adDiscordConnState");
     const discBtn = $("#adDiscordDisconnectBtn");
     try {
-      const st = await adminApi({ action: "panelDiscordStatus", panelRole: "admin" });
+      const savedGuild = ($("#adDiscordGuild") && $("#adDiscordGuild").value || "").trim();
+      const wantGuild = (loadGuilds !== false && /^[0-9]{5,25}$/.test(savedGuild)) ? savedGuild : "";
+      // Single round-trip: status + servers (+ channels/roles when a server is saved).
+      const bundle = await adminApi({ action: "panelDiscordBundle", panelRole: "admin", guildId: wantGuild });
+      const st = bundle && bundle.status;
       if (!(st && st.ok && st.connected)) {
         if (st && st.ok === false) {
-          // Transient backend/session error — don't claim we're disconnected.
           if (st.error) adDiscordMsg(st.error, "err");
           return _adConnWasConnected;
         }
@@ -6437,22 +6440,36 @@ $$("[data-scroll]").forEach((a) => {
       const cbtn = $("#adDiscordConnectBtn");
       if (cbtn) cbtn.textContent = "Reconnect Discord";
       if (loadGuilds !== false) {
-        let r = await adminApi({ action: "adminDiscordGuilds" });
+        let r = bundle.guildsRes || await adminApi({ action: "adminDiscordGuilds" });
         if (!r || !r.ok || !(r.guilds && r.guilds.length)) {
-          // One quick retry: the fresh connection row may still be settling.
-          await new Promise((res) => setTimeout(res, 700));
-          const r2 = await adminApi({ action: "adminDiscordGuilds" });
+          await new Promise((res) => setTimeout(res, 600));
+          const b2 = await adminApi({ action: "panelDiscordBundle", panelRole: "admin", guildId: "" });
+          const r2 = b2 && b2.guildsRes;
           if (r2 && r2.ok && r2.guilds && r2.guilds.length) r = r2;
           else if (!r || !r.ok) r = r2 || r;
         }
         _adDiscordDiag = (r && r.diag) || null;
         if (r && r.ok) {
           _adDiscordGuilds = r.guilds || [];
-          const savedGuild = ($("#adDiscordGuild") && $("#adDiscordGuild").value || "").trim();
           const exists = _adDiscordGuilds.some((g) => g.id === savedGuild);
           const pick = exists ? savedGuild : "";
           adFillDiscordServers(pick);
-          if (pick) await adLoadDiscordChannels(pick, ($("#adDiscordChannelSelect") && $("#adDiscordChannelSelect").value) || "");
+          if (pick) {
+            if (bundle.channelsRes && bundle.channelsRes.ok) {
+              _adDiscordChannels = bundle.channelsRes.channels || [];
+              adDcCacheSet("belief_dc_channels_" + pick, _adDiscordChannels);
+              adFillDiscordChannels(($("#adDiscordChannelSelect") && $("#adDiscordChannelSelect").value) || "");
+            } else {
+              adLoadDiscordChannels(pick, ($("#adDiscordChannelSelect") && $("#adDiscordChannelSelect").value) || "");
+            }
+            if (bundle.rolesRes && bundle.rolesRes.ok) {
+              _adDiscordRoles = bundle.rolesRes.roles || [];
+              adDcCacheSet("belief_dc_roles_" + pick, _adDiscordRoles);
+              adFillDiscordRoles();
+            } else {
+              adLoadDiscordRoles(pick);
+            }
+          }
         } else {
           _adDiscordGuilds = [];
           adFillDiscordServers("", "— Couldn’t load servers —");
@@ -6465,7 +6482,6 @@ $$("[data-scroll]").forEach((a) => {
       }
       return true;
     } catch (e) {
-      // Keep the previous connection state; only report the error.
       adDiscordMsg((e && e.message) || "Couldn’t reach the Discord service — try Refresh.", "err");
       if (!_adConnWasConnected) adFillDiscordServers("", "— Couldn’t load servers —");
       return _adConnWasConnected;
@@ -6865,13 +6881,17 @@ $$("[data-scroll]").forEach((a) => {
     const isFlip = inp.classList.contains("scfliplogo");
     const file = fi.files && fi.files[0];
     if (!file) return;
-    readLogoFile(file, isFlip ? 200 : 128, (err, dataUrl) => {
+    readLogoFile(file, isFlip ? 200 : 160, (err, dataUrl) => {
       fi.value = "";
       if (err) { adMsg(err.message, "err"); return; }
       inp.value = dataUrl;
       if (prev) { prev.src = dataUrl; prev.hidden = false; }
       inp.dispatchEvent(new Event("input", { bubbles: true }));
-      adMsg("Logo image added (" + Math.round(dataUrl.length / 1024) + " KB). Remember to Save settings.", "ok");
+      if (inp.id === "cbLogo") {
+        if (typeof mgrMsg === "function") mgrMsg("cbMsg", "Logo image added (" + Math.round(dataUrl.length / 1024) + " KB). Remember to Save campaign.", "ok");
+      } else {
+        adMsg("Logo image added (" + Math.round(dataUrl.length / 1024) + " KB). Remember to Save settings.", "ok");
+      }
     });
   });
   $("#adSaveBtn").addEventListener("click", adSaveSettings);
@@ -7438,7 +7458,7 @@ $$("[data-scroll]").forEach((a) => {
         '</div>' +
         '<div class="field"><label for="cbDesc">Description</label><textarea class="input" id="cbDesc" rows="3" placeholder="Short description shown on the public campaign page">' + esc(c.description || "") + '</textarea></div>' +
         '<div class="form-grid">' +
-          '<div class="field"><label for="cbLogo">Logo URL (optional)</label><input class="input" id="cbLogo" type="url" value="' + esc(c.logo || "") + '" placeholder="https://…"></div>' +
+          '<div class="field"><label for="cbLogo">Logo (optional) — paste a URL or choose an image</label><div class="logo-pick"><input class="input" id="cbLogo" type="text" value="' + esc(c.logo || "") + '" placeholder="https://… or choose a file"><button class="btn btn-ghost btn-sm logo-choose" type="button">Choose image</button><input class="logo-file" type="file" accept="image/*" hidden><img class="logo-prev" alt="" ' + (c.logo ? 'src="' + esc(c.logo) + '"' : "hidden") + ' style="width:40px;height:40px;border-radius:8px;object-fit:cover"></div></div>' +
           '<div class="field"><label for="cbX">X link (optional)</label><input class="input" id="cbX" type="url" value="' + esc(c.xUrl || "") + '" placeholder="https://x.com/…"></div>' +
           '<div class="field"><label for="cbStatus">Status</label><select class="input" id="cbStatus">' +
             ["draft", "live", "ended"].map((s) => '<option value="' + s + '"' + ((c.status || "draft") === s ? " selected" : "") + '>' + statusLabel(s) + '</option>').join("") +
@@ -7792,12 +7812,13 @@ $$("[data-scroll]").forEach((a) => {
       if (wselInit && c.discordWinnersChannelId) wselInit.value = c.discordWinnersChannelId;
     }
     if (savedChannel) cbDiscordStatusLine("Saved: " + (c.discordGuildName || "server") + " → #" + (c.discordChannelName || savedChannel) + (c.discordAnnouncedAt ? " · posted " + shortDate(c.discordAnnouncedAt) : ""));
-    async function cbLoadGuildsFromConnection(selectId) {
+    async function cbLoadGuildsFromConnection(selectId, bundle) {
       try {
-        let r = await mgrApi({ action: "managerDiscordGuilds" });
+        let r = (bundle && bundle.guildsRes) || await mgrApi({ action: "managerDiscordGuilds" });
         if (!r || !r.ok || !(r.guilds && r.guilds.length)) {
-          await new Promise((res) => setTimeout(res, 700));
-          const r2 = await mgrApi({ action: "managerDiscordGuilds" });
+          await new Promise((res) => setTimeout(res, 600));
+          const b2 = await mgrApi({ action: "panelDiscordBundle", panelRole: "manager", guildId: "" });
+          const r2 = b2 && b2.guildsRes;
           if (r2 && r2.ok && r2.guilds && r2.guilds.length) r = r2;
           else if (!r || !r.ok) r = r2 || r;
         }
@@ -7825,7 +7846,23 @@ $$("[data-scroll]").forEach((a) => {
         const cur = _cbGuilds.some((g) => g.id === wanted) ? wanted : "";
         cbFillGuilds(cur);
         cbDiscordMsg("Found " + _cbGuilds.length + " server" + (_cbGuilds.length === 1 ? "" : "s") + ". Pick a server and channel.", "ok");
-        if (cur) await cbLoadChannels(cur, savedChannel);
+        if (cur) {
+          if (bundle && bundle.channelsRes && bundle.channelsRes.ok && String(bundle.channelsRes.guildId) === String(cur)) {
+            _cbChannels = bundle.channelsRes.channels || [];
+            try { localStorage.setItem("belief_dc_channels_" + cur, JSON.stringify(_cbChannels)); } catch (e) {}
+            cbFillChannels(savedChannel || "");
+            if (bundle.rolesRes && bundle.rolesRes.ok && String(bundle.rolesRes.guildId) === String(cur)) {
+              _cbDiscordRoles = bundle.rolesRes.roles || [];
+              try { localStorage.setItem("belief_dc_roles_" + cur, JSON.stringify(_cbDiscordRoles)); } catch (e) {}
+              cbFillRoleTickets();
+              cbRefreshTaskRoleSelects();
+            } else {
+              await cbLoadRoles(cur);
+            }
+          } else {
+            await cbLoadChannels(cur, savedChannel);
+          }
+        }
       } catch (e) { cbDiscordMsg((e && e.message) || "Couldn’t load servers.", "err"); }
     }
     let _cbDiscordConnected = false;
@@ -7846,14 +7883,16 @@ $$("[data-scroll]").forEach((a) => {
       const stateEl = document.getElementById("cbDiscordConnState");
       const discBtn = document.getElementById("cbDiscordDisconnectBtn");
       try {
-        const st = await mgrApi({ action: "panelDiscordStatus", panelRole: "manager" });
+        const wantGuild = (autoLoad && /^[0-9]{5,25}$/.test(String(savedGuild || ""))) ? savedGuild : "";
+        const bundle = await mgrApi({ action: "panelDiscordBundle", panelRole: "manager", guildId: wantGuild });
+        const st = bundle && bundle.status;
         if (st && st.ok && st.connected) {
           _cbDiscordConnected = true;
           if (stateEl) stateEl.textContent = "Connected as @" + (st.username || st.discordUsername || "Discord user") + ".";
           if (discBtn) discBtn.hidden = false;
           const lb = document.getElementById("cbDiscordLoadGuilds");
           if (lb) lb.textContent = "Refresh servers";
-          if (autoLoad) await cbLoadGuildsFromConnection(savedGuild);
+          if (autoLoad) await cbLoadGuildsFromConnection(savedGuild, bundle);
           return true;
         }
         _cbDiscordConnected = false;
