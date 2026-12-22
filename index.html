@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>BELIEF — Claim your spot · Faith. Identity. Unity.</title>
+<meta name="description" content="BELIEF is a 2,222-piece NFT collection on Robinhood Chain. Holders verify their BELIEF NFTs on-chain and claim a mint spot — FCFS for 5+, guaranteed for 10+." />
+<meta name="application-name" content="BELIEF" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<meta name="color-scheme" content="dark light" />
+<meta property="og:site_name" content="BELIEF" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="BELIEF — Claim your spot" />
+<meta name="twitter:description" content="Hold BELIEF on Robinhood Chain? Verify your wallet on-chain (read-only, no signature) and claim your mint spot." />
+<meta property="og:title" content="BELIEF — Claim your spot" />
+<meta property="og:description" content="Hold BELIEF? Verify your wallet on-chain and claim your mint spot." />
+<meta property="og:type" content="website" />
+<meta name="theme-color" content="#0a0d0c" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="BELIEF" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+
+<script src="discord-init.js"></script>
+</head>
+<body id="top">
+
+<!-- ===================== TURNSTILE VERIFICATION GATE ===================== -->
+<div id="turnstileGate" role="dialog" aria-modal="true" aria-labelledby="tsGateTitle">
+  <div class="ts-card">
+    <div class="ts-spinner" aria-hidden="true"></div>
+    <h1 id="tsGateTitle">Performing security verification</h1>
+    <p class="ts-sub">This process is automatic. Your browser will redirect to your requested content shortly.</p>
+    <div class="ts-widget-wrap" id="tsWidget"></div>
+    <p class="ts-status" id="tsStatus" aria-live="polite">Loading verification challenge…</p>
+    <button class="btn btn-dark btn-sm" id="tsRetryBtn" type="button" style="display:none;margin:0 auto 12px">Retry verification</button>
+    <div class="ts-brand">Cloudflare Turnstile · Human verification</div>
+  </div>
+</div>
+<script src="gate.js"></script>
+
+<!-- ===================== APP HEADER + LIVE TICKER ===================== -->
+<nav class="nav" id="nav" aria-label="Site header">
+  <div class="wrap nav-in">
+    <a class="brand" href="#home" aria-label="BELIEF home">
+      <span class="brand-mark"><img src="img-1.jpeg" alt="BELIEF logo"></span>
+      <span class="brand-word">BELIEF</span>
+    </a>
+    <div class="nav-right">
+      <span class="nav-chain"><i></i>Robinhood Chain · 4663</span>
+      <button class="nav-sound" id="navSoundBtn" type="button" aria-label="Toggle sound" title="Sound on/off"><span class="nav-sound-ico">🔊</span></button>
+      <a class="nav-mgr" href="#campaigns">Campaigns</a>
+      <a class="nav-mgr" href="#roadmap">Roadmap</a>
+      <a class="nav-mgr" href="#manager">Manager</a>
+      <button class="nav-wallet" id="navWalletBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Wallet menu">Connect</button>
+      <a class="nav-cta" href="#activity"><span class="dot"></span>My Activities</a>
+    </div>
+  </div>
+</nav>
+<div class="ticker" id="liveTicker" aria-label="Live activity">
+  <span class="ticker-label">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.2H11l-1 8.8 8.5-11.4H12z"/></svg>
+    Live Activity
+  </span>
+  <div class="ticker-view">
+    <div class="ticker-track" id="tickerTrack"></div>
+  </div>
+</div>
+<div class="view" id="view-home">
+<!-- ===================== HERO ===================== -->
+<header class="hero">
+  <div class="hero-bg" aria-hidden="true">
+    <img id="reelPoster" src="img-2.jpeg" alt="">
+    <video id="reelVideo" autoplay loop muted playsinline preload="auto"></video>
+  </div>
+  <div class="wrap hero-in">
+    <div class="hero-copy">
+      <span class="eyebrow">2,222 pieces · Robinhood Chain</span>
+      <h1>Belief<br><em>made visible.</em></h1>
+      <p class="hero-tag">A story of faith, identity, unity &amp; coexistence — one hand-inked face at a time.</p>
+      <div class="hero-actions">
+        <a class="btn btn-sienna btn-lg" href="#claim">
+          Claim your spot
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+        <a class="btn btn-ghost btn-lg" href="#gallery">View gallery</a>
+      </div>
+      <div class="hero-market">
+        <span><i></i>Robinhood Chain · free mint</span>
+        <span><i></i>Holders verify on-chain</span>
+        <span><i></i>Staking live</span>
+        <span><i></i>Flip &amp; Swap live</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ===================== STATS ===================== -->
+<section class="stats">
+  <div class="wrap" style="padding-inline:0">
+    <div class="stats-in">
+      <div class="stat"><b data-count="2222">2,222</b><span>Total supply</span></div>
+      <div class="stat"><b id="statFcfs">—</b><span>NFTs for FCFS</span></div>
+      <div class="stat"><b id="statGtd">—</b><span>NFTs for GTD</span></div>
+      <div class="stat"><b id="statStaked">—</b><span>NFTs staked</span></div>
+      <div class="stat"><b data-count="4663">4,663</b><span>Chain ID</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== MARQUEE ===================== -->
+<div class="marquee" aria-hidden="true">
+  <div class="marquee-track" id="mq"></div>
+</div>
+
+<!-- ===================== PROJECT ===================== -->
+<section class="sec" id="project">
+  <div class="wrap split">
+    <div class="rv">
+      <span class="eyebrow">The project</span>
+      <h2 style="margin-top:14px">Faith is not one face.</h2>
+      <p class="lede" style="margin-top:18px">
+        BELIEF is a 2,222-piece generative collection built from a hand-illustrated trait
+        library — a study of how belief looks across cultures, generations and everyday
+        life. Veils and kufis, prayer beads and crosses, stained glass and starfields.
+      </p>
+      <p class="lede" style="margin-top:14px">
+        Every piece is assembled from layered traits, so no two holders carry the
+        same combination. Free to mint, built to be kept.
+      </p>
+    </div>
+    <div class="rv">
+      <dl class="spec">
+        <div class="spec-row"><dt>Collection</dt><dd>BELIEF</dd></div>
+        <div class="spec-row"><dt>Supply</dt><dd>2,222 · fixed</dd></div>
+        <div class="spec-row"><dt>Format</dt><dd>Layer-based PFP</dd></div>
+        <div class="spec-row"><dt>Chain</dt><dd>Robinhood Chain</dd></div>
+        <div class="spec-row"><dt>Contract</dt><dd class="mono">0x968e…263b</dd></div>
+        <div class="spec-row"><dt>Mint price</dt><dd>Free + gas</dd></div>
+        <div class="spec-row"><dt>Rarity tiers</dt><dd>22 · 88 · 220 · 528 · 1,364</dd></div>
+        <div class="spec-row"><dt>Holder claim</dt><dd><span class="pill live"><b></b>Open now</span></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ===================== LIVE PROJECTS ===================== -->
+<section class="sec claimband" id="holders">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">Live projects</span>
+      <h2>Hold BELIEF. Claim your spot.</h2>
+      <p class="lede" style="max-width:62ch;margin-top:16px">
+        These projects are open for holder claims right now. Tap a project to verify your wallet and claim your spot — each project has its own NFT requirements for FCFS and guaranteed (GTD) spots.
+      </p>
+    </div>
+
+    <div class="home-projects" id="homeProjects"><span class="token-empty">Loading live projects…</span></div>
+
+    <div class="home-camps-head rv" style="margin-top:34px">
+      <div>
+        <span class="eyebrow">Community campaigns</span>
+        <h3 style="margin-top:8px">Live campaigns from the community.</h3>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="#campaigns">See all campaigns</a>
+    </div>
+    <div class="camp-list" id="homeCampaigns"><span class="token-empty">Loading live campaigns…</span></div>
+
+  </div>
+</section>
+
+<!-- ===================== GALLERY ===================== -->
+<section class="sec gallery" id="gallery">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow" style="color:var(--gold-soft)">Gallery</span>
+      <h2 style="margin-top:14px">A first look.</h2>
+      <p><span id="galCount">Six</span> pieces from the collection. No two faces alike.</p>
+    </div>
+    <div class="gal-grid" id="galleryGrid"></div>
+  </div>
+</section>
+
+<!-- ===================== CLAIM CTA ===================== -->
+<section class="wl" id="how">
+  <div class="wrap">
+    <div class="wl-head rv">
+      <span class="eyebrow">How claiming works</span>
+      <h2>Three steps to your spot.</h2>
+      <p>No forms, no email, no signature. Your wallet is the proof.</p>
+    </div>
+
+    <div class="how">
+      <div class="how-step rv">
+        <div class="n">01</div>
+        <h3>Verify your wallet</h3>
+        <p>Paste your wallet address or connect it. The site reads your BELIEF balance straight from Robinhood Chain.</p>
+      </div>
+      <div class="how-step rv">
+        <div class="n">02</div>
+        <h3>Complete the tasks</h3>
+        <p>Once verified, the holder tasks unlock — follow, like, repost and comment from your X account, then confirm each one.</p>
+      </div>
+      <div class="how-step rv">
+        <div class="n">03</div>
+        <h3>Seal your spot</h3>
+        <p>Enter your X handle and submit. Your tier, wallet and handle are recorded for the snapshot.</p>
+      </div>
+    </div>
+
+    <div class="wl-cta rv">
+      <a class="btn btn-ghost btn-lg" href="#holders">
+        See live projects
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="btn btn-ghost btn-lg" href="#stake">Stake BELIEF</a>
+      <div class="wl-cta-note">Free mint on Robinhood Chain · verified holders mint first</div>
+    </div>
+
+    <!-- FAQ -->
+    <div class="faq" id="faq">
+      <details>
+        <summary>Which chain does BELIEF mint on?</summary>
+        <p>Robinhood Chain (chain ID 4663) — a low-fee EVM network. Because it is EVM-compatible, any standard 0x wallet address works: MetaMask, Rabby, Trust Wallet, a hardware wallet, or any other EVM-compatible wallet.</p>
+      </details>
+      <details>
+        <summary>Is the mint really free?</summary>
+        <p>The mint itself costs nothing — you only pay network gas. Verified holders get a guaranteed or first-come window so you don’t compete in a public rush.</p>
+      </details>
+      <details>
+        <summary>Who can claim a spot?</summary>
+        <p>Anyone holding BELIEF NFTs. Each live project sets its own requirement for an FCFS spot and a GTD spot — you’ll see the exact numbers on the project card. If a project’s GTD spots are full, holders who qualify for GTD can still claim an FCFS spot while one is open. Staked BELIEF earns points that can also qualify you. The claim page reads your live balance from the BELIEF contract — no signature needed.</p>
+      </details>
+      <details>
+        <summary>Do I need to follow and like before claiming?</summary>
+        <p>The claim page unlocks the task list only after your wallet is verified. Tick each task off as you complete it on X. Handles that didn’t complete the tasks are removed before the snapshot.</p>
+      </details>
+      <details>
+        <summary>Will I be asked for my seed phrase or to “validate” my wallet?</summary>
+        <p>Never. No one from BELIEF will ever DM you first, ask for a seed phrase, or send you a link to verify your wallet. Any message doing that is a scam.</p>
+      </details>
+      <details>
+        <summary>Can I stake my BELIEF NFTs?</summary>
+        <p>Yes — staking is live. Open the <a href="#stake" style="color:var(--sienna-deep);font-weight:600">staking page</a>, connect your wallet, pick your token IDs and stake. Every staked BELIEF earns points every day, and you can unstake any time.</p>
+      </details>
+      <details>
+        <summary>One entry per wallet?</summary>
+        <p>One claim per wallet per project. Duplicate submissions for the same project are blocked.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+
+</div>
+<div class="view" id="view-claim">
+  <header class="page-head">
+  <div class="wrap">
+    <span class="eyebrow">Holder claim · Robinhood Chain</span>
+    <h1>Claim <em>your spot.</em></h1>
+    <p class="lede">Pick a project, prove you hold BELIEF. The site reads your live balance straight from the BELIEF contract — no signature, no seed phrase, no gas.</p>
+    <div class="chips">
+      <span class="chip-tag"><i></i>2,222 pieces</span>
+      <span class="chip-tag"><i></i>Chain ID 4,663</span>
+      <span class="chip-tag ok"><i></i>On-chain verification</span>
+    </div>
+  </div>
+</header>
+  <main class="wrap claim-grid">
+  <section class="card">
+    <div class="card-head"><span>Holder verification</span><span class="pct" id="progressHead">Step 1 of 4</span></div>
+    <div class="card-body">
+
+      <!-- STEP 1: PROJECTS -->
+      <div class="step-block" id="projectStep">
+        <span class="step-label">Step 01 — Choose a project</span>
+        <h3>Which spot do you want to claim?</h3>
+        <p class="sub">Live projects are open for claims. Ended projects are closed, and coming-soon projects are not open yet.</p>
+        <div class="project-list" id="projectList"><span class="token-empty">Loading projects…</span></div>
+        <div class="msg err" id="projectMsg"></div>
+      </div>
+
+      <!-- STEP 2: WALLET -->
+      <div class="step-block" id="stepWallet" hidden>
+        <span class="step-label">Step 02 — Verify your wallet</span>
+        <div class="picked-project" id="pickedProject" hidden></div>
+        <h3>Which wallet holds your BELIEF?</h3>
+        <p class="sub" id="walletSub">Paste the address or connect it. We call <span class="mono">balanceOf</span> on the BELIEF contract. Nothing is signed and no gas is spent.</p>
+        <div class="row chain-toggle" id="chainToggle" role="group" aria-label="Wallet network" style="margin-top:4px">
+          <button class="btn btn-dark btn-sm on" id="chainEvmBtn" type="button" data-chain="evm">EVM wallet</button>
+          <button class="btn btn-ghost btn-sm" id="chainSolBtn" type="button" data-chain="solana">Solana wallet</button>
+        </div>
+        <div class="verify-row">
+          <input class="input mono" id="walletInput" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" aria-label="Wallet address">
+          <button class="btn btn-ghost" id="connectBtn" type="button" hidden>Connect wallet</button>
+          <button class="btn btn-dark" id="verifyBtn" type="button">Verify holdings</button>
+        </div>
+        <div class="msg err" id="walletMsg"></div>
+        <div class="msg warn" id="walletWarn"></div>
+        <div class="copy-hint" id="walletHint">Standard 0x address on Robinhood Chain. We never ask for a seed phrase or a signature.</div>
+      </div>
+
+      <!-- RPC ERROR -->
+      <div class="verify-box" id="rpcError" hidden>
+        <div class="verify-top">
+          <div>
+            <span class="tier-badge no">RPC unavailable</span>
+            <p style="margin-top:10px">We couldn’t read the BELIEF contract right now — the public RPC may be busy or rate-limited. Nothing was skipped or assumed. Please retry in a moment.</p>
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn btn-dark btn-sm" id="retryRpcBtn" type="button">Retry verification</button>
+          <span class="copy-hint" id="rpcErrorDetail" style="margin-top:0"></span>
+        </div>
+      </div>
+
+      <!-- VERIFY RESULT -->
+      <div class="verify-box" id="verifyResult" hidden>
+        <div class="verify-top">
+          <div class="count-big"><span id="nftCount">0</span><small id="nftCountLabel">BELIEF held</small></div>
+          <span class="tier-badge" id="tierBadge">—</span>
+        </div>
+        <div class="addr" id="verifiedAddr">—</div>
+        <p id="verifyCopy"></p>
+      </div>
+
+      <!-- INELIGIBLE / BLOCKED -->
+      <div class="verify-box" id="blockedBox" hidden>
+        <div class="verify-top">
+          <div>
+            <span class="tier-badge no" id="blockedBadge">Not eligible</span>
+          </div>
+        </div>
+        <p id="blockedCopy"></p>
+        <div class="row" style="margin-top:14px">
+          <a class="btn btn-sienna btn-sm" id="buyNftBtn" href="#" target="_blank" rel="noopener" hidden>Buy BELIEF on OpenSea</a>
+          <button class="btn btn-ghost btn-sm" id="tryAnotherBtn" type="button">Check another wallet</button>
+          <button class="btn btn-ghost btn-sm" id="blockedChangeProjectBtn" type="button">Change project</button>
+        </div>
+      </div>
+
+      <!-- BURN TO QUALIFY -->
+      <div class="verify-box" id="burnBox" hidden>
+        <div class="verify-top">
+          <div>
+            <span class="tier-badge no" id="burnBadge">Burn to qualify</span>
+          </div>
+        </div>
+        <p id="burnCopy"></p>
+        <div class="row" style="margin-top:14px">
+          <button class="btn btn-sienna btn-sm" id="burnBtn" type="button" disabled>Burn opens soon</button>
+          <button class="btn btn-ghost btn-sm" id="burnAnotherBtn" type="button">Check another wallet</button>
+          <button class="btn btn-ghost btn-sm" id="burnChangeProjectBtn" type="button">Change project</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: TASKS -->
+      <div class="step-block" id="taskStep" hidden>
+        <span class="step-label">Step 03 — Complete the holder tasks</span>
+        <h3>Earn your spot on X.</h3>
+        <p class="sub" id="taskIntro">Tick off the follow, like and repost tasks as you complete them. For the comment task, paste the link to your comment under the post and press Verify — it must be from the X account you are claiming with, and a verified comment confirms your follow, like and repost.</p>
+        <div class="tasks-head">
+          <span class="progress" id="taskProgress">0 of 0 tasks done</span>
+        </div>
+        <div class="tasks" id="taskList"></div>
+        <div class="notice" id="taskNote"></div>
+      </div>
+
+      <!-- STEP 4: HANDLE + SUBMIT -->
+      <div class="step-block" id="handleStep" hidden>
+        <span class="step-label">Step 04 — Seal your claim</span>
+        <h3>Enter your X handle.</h3>
+        <div class="field">
+          <label for="handleInput">X handle</label>
+          <input class="input mono" id="handleInput" type="text" placeholder="@yourhandle" autocomplete="username" spellcheck="false">
+          <div class="msg err" id="handleMsg"></div>
+        </div>
+        <div class="msg err" id="formMsg" style="margin-top:12px"></div>
+        <button class="btn btn-sienna btn-lg" id="submitBtn" type="button" style="width:100%;margin-top:16px" disabled>Seal my claim</button>
+        <div class="copy-hint" style="text-align:center">One claim per wallet per project. Your project, tier and handle are recorded for the snapshot.</div>
+      </div>
+
+      <!-- SUCCESS -->
+      <div id="successBox" hidden>
+        <div class="fade-up">
+          <div class="seal-stamp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg></div>
+          <h3 style="font-size:clamp(26px,3.6vw,34px)">You’re on the list.</h3>
+          <p class="sub" id="successCopy" style="margin-top:10px;color:var(--ink-soft);font-size:14.5px">Your holder claim is sealed. Keep this wallet ready — it’s the one you’ll mint with.</p>
+          <div class="claim-status-note pending" id="successPendingNote">Your spot is reserved and is <b>pending approval</b>. You’ll be approved shortly — come back and verify this wallet again to see your approval status.</div>
+          <div class="recap">
+            <div><span>Project</span><b id="rcProject">—</b></div>
+            <div><span>Wallet</span><b id="rcWallet">—</b></div>
+            <div><span>BELIEF held</span><b id="rcCount">—</b></div>
+            <div><span>Tier</span><b id="rcTier">—</b></div>
+            <div><span>X handle</span><b id="rcHandle">—</b></div>
+            <div><span>Spot status</span><b id="rcStatus" style="color:var(--ok)">Pending approval</b></div>
+          </div>
+          <div class="row" style="margin-top:22px">
+            <a class="btn btn-ghost" href="#stake">Stake BELIEF</a>
+            <a class="btn btn-dark" id="successX" href="https://x.com/ThebeliefNFT" target="_blank" rel="noopener">Follow on X</a>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <aside>
+    <div class="side-card" id="sideReqsCard">
+      <span class="eyebrow">Project requirements</span>
+      <h3 style="margin-top:10px" id="sideReqsTitle">Pick a project</h3>
+      <div id="sideReqsBody"><p class="req-note">Choose a live project on the left to see exactly how many BELIEF NFTs (or staking points) you need to claim its spot.</p></div>
+      <div class="side-links">
+        <a href="#stake">Stake your BELIEF →</a>
+        <a href="#home" data-scroll="gallery">View the collection →</a>
+      </div>
+    </div>
+
+    <div class="side-card" id="sideProjectBox" style="margin-top:16px" hidden>
+      <span class="eyebrow">Selected project</span>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><img class="pc-logo" id="sideProjectLogo" alt="" hidden><h3 id="sideProjectName" style="margin:0">—</h3></div>
+      <div class="tier-list" style="margin-top:12px">
+        <div class="tier-item" id="sideGtdRow">
+          <div class="t">GTD · <span id="sideGtdTh">10+</span></div>
+          <div class="d" id="sideGtdPts" hidden></div>
+          <div class="cap"><span>Claimed</span><b><span id="sideGtd">0</span> / <span id="sideGtdCap">∞</span></b></div>
+        </div>
+        <div class="tier-item" id="sideFcfsRow">
+          <div class="t">FCFS · <span id="sideFcfsTh">5+</span></div>
+          <div class="d" id="sideFcfsPts" hidden></div>
+          <div class="cap"><span>Claimed</span><b><span id="sideFcfs">0</span> / <span id="sideFcfsCap">∞</span></b></div>
+        </div>
+        <div class="tier-item" id="sideSpotRow" hidden>
+          <div class="t">Spots · <span id="sideSpotTh">10+</span></div>
+          <div class="d" id="sideSpotPts" hidden></div>
+          <div class="cap"><span>Claimed</span><b><span id="sideSpot">0</span> / <span id="sideSpotCap">∞</span></b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-card" style="margin-top:16px">
+      <span class="eyebrow">How it works</span>
+      <ol class="howlist">
+        <li>Pick a live project from the list.</li>
+        <li>Paste or connect your wallet — we read your BELIEF balance on-chain.</li>
+        <li>If you hold enough, the task list unlocks.</li>
+        <li>Tick off every task, enter your X handle, and seal your claim.</li>
+      </ol>
+    </div>
+
+  </aside>
+</main>
+
+<section class="wrap myclaims" id="myClaims">
+  <div class="card">
+    <div class="card-head"><span>Check my claim status</span><span class="pct" id="mcHead">Any wallet</span></div>
+    <div class="card-body">
+      <span class="step-label">Claim status lookup</span>
+      <h3>Did I get GTD, FCFS, or am I still pending?</h3>
+      <p class="sub">Enter or connect your wallet to see your claim status for every project — approved GTD, approved FCFS, pending approval, or not claimed. Works for ended projects too.</p>
+      <div class="verify-row">
+        <input class="input mono" id="mcWallet" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" aria-label="Wallet address for claim status">
+        <button class="btn btn-dark" id="mcCheckBtn" type="button">Check status</button>
+      </div>
+      <div class="msg err" id="mcMsg"></div>
+      <div id="mcList"><p class="copy-hint" style="margin-top:10px">Connect or paste a wallet, then press Check status.</p></div>
+    </div>
+  </div>
+</section>
+</div>
+<!-- ===================== STAKE VIEW ===================== -->
+<div class="view" id="view-stake">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Staking · Robinhood Chain</span>
+      <h1>Stake <em>your BELIEF.</em></h1>
+      <p class="lede">BELIEF NFT Staking is LIVE!
+
+Stake your BELIEF NFTs and earn 4 points per NFT every 24 hours.
+
+Accumulate points and use them to claim available GTD and other spots through the BELIEF claim portal, including opportunities from partner projects and collaborations.
+
+Stake your NFTs, earn points, and enjoy more benefits!</p>
+      <div class="chips">
+        <span class="chip-tag" id="stStatusChip"><i></i>Staking opens soon</span>
+        <span class="chip-tag"><i></i>Chain ID 4,663</span>
+        <span class="chip-tag"><i></i>Non-custodial contract</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap stake-grid">
+    <section class="card">
+      <div class="card-head"><span>Your stake</span><span class="pct" id="stWalletHead">Not connected</span></div>
+      <div class="card-body">
+        <div class="soon-banner" id="stSoonBox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span><b>Staking opens soon.</b> The staking contract has not been deployed yet. You can connect a wallet and preview your BELIEF balance below — staking and unstaking stay disabled until the owner sets <span class="mono">CONFIG.stakingContract</span>.</span>
+        </div>
+        <div class="live-banner" id="stLiveBox" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:17px;height:17px;flex:0 0 auto;margin-top:3px"><path d="M20 6L9 17l-5-5"/></svg>
+          <span><b>Staking is live.</b> Stake BELIEF to the contract below. You can unstake at any time — your NFTs stay yours.</span>
+        </div>
+
+        <div class="wallet-row">
+          <button class="btn btn-dark" id="stConnectBtn" type="button">Connect wallet</button>
+          <button class="btn btn-ghost" id="stSwitchBtn" type="button">Switch to Robinhood Chain</button>
+          <span class="wallet-pill" id="stWalletPill" hidden>—</span>
+        </div>
+        <div class="msg err" id="stWalletMsg"></div>
+        <div class="msg warn" id="stWalletWarn"></div>
+        <div class="copy-hint" id="stNoWalletHint" hidden>No browser wallet detected. You can still view your BELIEF balance by opening this page in a wallet browser or pasting your address in the claim view.</div>
+
+        <div class="stat-strip">
+          <div class="stat-cell"><b id="stStatBalance">—</b><span>Your BELIEF balance</span></div>
+          <div class="stat-cell"><b id="stStatStaked">—</b><span>Your staked NFTs</span></div>
+          <div class="stat-cell"><b id="stStatTotal">—</b><span>Total staked</span></div>
+          <div class="stat-cell"><b id="stStatPoints">—</b><span>Your points</span></div>
+        </div>
+
+        <div class="action-block">
+          <span class="step-label">Stake</span>
+          <h3>How many BELIEF do you want to stake?</h3>
+          <p class="sub">Connect your wallet to see how many BELIEF NFTs you hold, then enter how many you want to stake. The first time, your wallet will ask you to approve the staking contract, then to stake.</p>
+          <div class="copy-hint" id="stOwnedList" style="margin-top:6px">Connect a wallet to see how many BELIEF NFTs you hold.</div>
+          <div class="token-row">
+            <input class="input mono" id="stStakeCount" type="number" min="1" step="1" placeholder="Number of NFTs to stake" autocomplete="off" disabled>
+            <button class="btn btn-sienna" id="stStakeBtn" type="button" disabled>Stake</button>
+          </div>
+          <div class="copy-hint" id="stOwnedCount" style="margin-top:8px"></div>
+          <div class="msg err" id="stStakeMsg"></div>
+        </div>
+
+        <div class="action-block">
+          <span class="step-label">Unstake</span>
+          <h3>Your staked NFTs.</h3>
+          <p class="sub">These NFTs are held by the staking contract on your behalf. Enter how many you want to withdraw and press Unstake — they go straight back to your wallet.</p>
+          <div class="copy-hint" id="stStakedList" style="margin-top:6px">Connect a wallet to see how many BELIEF NFTs you have staked.</div>
+          <div class="token-row">
+            <input class="input mono" id="stUnstakeCount" type="number" min="1" step="1" placeholder="Number of NFTs to unstake" autocomplete="off" disabled>
+            <button class="btn btn-dark" id="stUnstakeBtn" type="button" disabled>Unstake</button>
+          </div>
+          <div class="msg err" id="stUnstakeMsg"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="side-card">
+        <span class="eyebrow">How it works</span>
+        <h3 style="margin-top:10px">Simple, reversible staking.</h3>
+        <ol class="howlist">
+          <li>Connect your wallet on Robinhood Chain (chain ID 4,663).</li>
+          <li>Approve the staking contract to move your BELIEF NFTs.</li>
+          <li>Stake token IDs — they move into the contract and are recorded as yours.</li>
+          <li>Unstake any time to get the exact same tokens back.</li>
+        </ol>
+        <div class="notice" style="margin-top:18px">
+          <span><b>No rewards yet.</b> The contract has a clearly marked rewards hook for a future phase. Nothing is promised today beyond safe custody and withdrawal.</span>
+        </div>
+      </div>
+
+      <div class="side-card" style="margin-top:16px">
+        <span class="eyebrow">Contracts</span>
+        <dl class="spec">
+          <div class="spec-row"><dt>Chain</dt><dd>Robinhood Chain · 4663</dd></div>
+          <div class="spec-row"><dt>BELIEF</dt><dd class="mono" id="stBeliefAddr">0x968e…263b</dd></div>
+          <div class="spec-row"><dt>Staking</dt><dd id="stStakingAddr">Not deployed yet</dd></div>
+          <div class="spec-row"><dt>Explorer</dt><dd><a id="stExplorerLink" href="https://robinhoodchain.blockscout.com" target="_blank" rel="noopener" style="color:var(--sienna-deep);font-weight:600;text-decoration:none">Blockscout ↗</a></dd></div>
+        </dl>
+        <div class="copy-hint">Contract source: <span class="mono">Staking.sol</span> in the project files.</div>
+      </div>
+
+      <div class="side-card" style="margin-top:16px">
+        <span class="eyebrow">Need a spot?</span>
+        <h3 style="margin-top:10px">Hold 5+ BELIEF?</h3>
+        <p style="font-size:13.5px;color:var(--ink-soft);margin:10px 0 0">Claim your mint spot first — 5+ gets FCFS, 10+ gets guaranteed.</p>
+        <div class="row" style="margin-top:14px">
+          <a class="btn btn-dark btn-sm" href="#claim">Claim your spot</a>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+<!-- ===================== FLIP VIEW ===================== -->
+<div class="view" id="view-flip">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Flip · Points &amp; treasury</span>
+      <h1>Flip <em>your points.</em></h1>
+      <p class="lede">Feeling lucky? Wager your staking points on a flip — 30% chance to win and double your points, 70% chance to lose them to the treasury. Or flip a BELIEF NFT against the vault: 5% chance to win and receive a vault NFT automatically, 95% chance your NFT goes to the treasury wallet.</p>
+      <div class="chips">
+        <span class="chip-tag"><i></i>Points: 30% win · 70% lose</span>
+        <span class="chip-tag"><i></i>NFT: win 3–15 pts or lose it</span>
+        <span class="chip-tag"><i></i>Robinhood Chain</span>
+        <span class="chip-tag ok"><i></i>Points from staking</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap stake-grid">
+    <section class="card">
+      <div class="card-head"><span>Your flip</span><span class="pct" id="flWalletHead">Not connected</span></div>
+      <div class="card-body">
+        <div class="wallet-row">
+          <button class="btn btn-dark" id="flConnectBtn" type="button">Connect wallet</button>
+          <button class="btn btn-ghost" id="flSwitchBtn" type="button">Switch to Robinhood Chain</button>
+          <span class="wallet-pill" id="flWalletPill" hidden>—</span>
+        </div>
+        <div class="msg err" id="flWalletMsg"></div>
+        <div class="msg warn" id="flWalletWarn"></div>
+
+        <div class="stat-strip">
+          <div class="stat-cell"><b id="flEarned">—</b><span>Points earned by staking</span></div>
+          <div class="stat-cell"><b id="flNet">—</b><span>Flip balance (incl. flip points won)</span></div>
+          <div class="stat-cell"><b id="flAvailable">—</b><span>Available (staking + flips)</span></div>
+        </div>
+
+        <div class="action-block">
+          <span class="step-label">Flip points</span>
+          <h3>Double or lose your points.</h3>
+          <p class="sub">Choose how many points to wager. 30% chance to win — your wager is added to your balance (doubled). 70% chance to lose — the wager goes to the treasury.</p>
+          <div class="flip-stage">
+            <div class="coin-wrap" id="flCoinWrap">
+              <div class="coin3d" id="flCoin">
+                <div class="coin-face logo front"><img src="img-1.jpeg" alt="BELIEF"></div>
+                <div class="coin-face back"><span class="tail-mark">T</span><small>Tails</small></div>
+              </div>
+            </div>
+            <div>
+              <div class="flip-result" id="flResult">Ready when you are.</div>
+              <div class="flip-sub" id="flResultSub">Pick Heads or Tails, enter an amount and press Flip points.</div>
+            </div>
+          </div>
+          <div class="side-pick" data-side-group="points">
+            <span>Your call:</span>
+            <button class="side-btn sel" type="button" data-side="heads">Heads</button>
+            <button class="side-btn" type="button" data-side="tails">Tails</button>
+          </div>
+          <div class="token-row">
+            <input class="input mono" id="flAmount" type="number" min="1" step="1" placeholder="Points to flip" autocomplete="off">
+            <button class="btn btn-sienna" id="flPointsBtn" type="button" disabled>Flip points</button>
+          </div>
+          <div class="flip-quick" id="flQuick">
+            <button class="btn btn-ghost btn-sm" type="button" data-fq="10">10%</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-fq="25">25%</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-fq="50">50%</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-fq="100">All in</button>
+          </div>
+          <div class="msg err" id="flPointsMsg"></div>
+        </div>
+
+        <div class="action-block">
+          <span class="step-label">Flip an NFT</span>
+          <h3 id="flNftHeading">Wager a BELIEF NFT.</h3>
+          <div class="sw-collections" id="flCollections"></div>
+          <p class="sub">Connect your wallet to see the BELIEF NFTs you hold, then tap the one you want to flip and press Flip NFT. Your NFT goes into the flip vault and the flip is decided on-chain: 5% chance to win and the vault sends you a BELIEF NFT automatically; 95% chance to lose and your NFT is sent straight to the treasury wallet.</p>
+          <div class="copy-hint" id="flTreasuryHint">Flip vault: not set yet.</div>
+          <div class="flip-odds" id="flPtsOdds">Points odds load when the collection is ready.</div>
+          <div class="flip-stage">
+            <div class="coin-wrap" id="flNftCoinWrap">
+              <div class="coin3d" id="flNftCoin">
+                <div class="coin-face logo front"><img src="img-1.jpeg" alt="BELIEF"></div>
+                <div class="coin-face back nft"><span class="tail-mark">T</span><small>Tails</small></div>
+              </div>
+            </div>
+            <div>
+              <div class="flip-result" id="flNftResult">Your NFT flip.</div>
+              <div class="flip-sub" id="flNftResultSub">Pick Heads or Tails, choose an NFT, then press Flip NFT.</div>
+            </div>
+          </div>
+          <div class="side-pick" data-side-group="nft">
+            <span>Your call:</span>
+            <button class="side-btn sel" type="button" data-side="heads">Heads</button>
+            <button class="side-btn" type="button" data-side="tails">Tails</button>
+          </div>
+          <div class="token-list" id="flOwnedList"><span class="token-empty">Connect a wallet to see the BELIEF NFTs you hold.</span></div>
+          <div class="token-row">
+            <span class="copy-hint" id="flOwnedCount" style="margin-top:0"></span>
+            <button class="btn btn-dark" id="flNftBtn" type="button" disabled>Flip NFT</button>
+          </div>
+          <div class="msg err" id="flNftMsg"></div>
+        </div>
+
+        <div class="action-block">
+          <span class="step-label">History</span>
+          <h3>Your flips.</h3>
+          <div class="flip-history" id="flHistory"><span class="token-empty">Connect a wallet to see your flip history.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="side-card">
+        <span class="eyebrow">How it works</span>
+        <h3 style="margin-top:10px">A fair coin, on-chain treasury.</h3>
+        <ol class="howlist">
+          <li>Stake BELIEF NFTs to earn points every day.</li>
+          <li>Call Heads or Tails, then flip. Points: 30% win (wager doubled) · 70% lose (wager to treasury).</li>
+          <li>Flip an NFT on FlipVault V4: call Heads or Tails — lose (your NFT goes to the treasury wallet) or win 3, 6, 9, 12 or 15 points (your NFT stays in your wallet). Classic vaults keep the 5% NFT-win flip.</li>
+          <li>Every flip is recorded in the ledger with time, wallet and result.</li>
+        </ol>
+        <div class="notice" style="margin-top:18px">
+          <span><b>Play responsibly.</b> Flips are final — a lost wager can’t be refunded. Only wager what you can afford to lose.</span>
+        </div>
+      </div>
+      <div class="side-card" style="margin-top:16px">
+        <span class="eyebrow">Need points?</span>
+        <h3 style="margin-top:10px">Stake to earn.</h3>
+        <p style="font-size:13.5px;color:var(--ink-soft);margin:10px 0 0">Every staked BELIEF NFT earns points per day.</p>
+        <div class="row" style="margin-top:14px">
+          <a class="btn btn-dark btn-sm" href="#stake">Go to staking</a>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- ===================== SWAP VIEW ===================== -->
+<div class="view" id="view-swap">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Swap · Vault exchange</span>
+      <h1>Swap <em>your BELIEF.</em></h1>
+      <p class="lede">Pick the BELIEF NFT(s) you give and the vault NFT(s) you want. Same tier swaps 1-for-1; to move up a tier you give several lower-tier NFTs for one higher-tier NFT (e.g. 3 Common → 1 Uncommon), and to move down you can take several lower-tier NFTs for one higher-tier NFT (e.g. 1 Uncommon → 3 Commons). You can select several NFTs on either side.</p>
+      <div class="chips">
+        <span class="chip-tag"><i></i>Tier-for-tier swaps</span>
+        <span class="chip-tag"><i></i>Upgrade with multiple NFTs</span>
+        <span class="chip-tag"><i></i>Robinhood Chain</span>
+        <span class="chip-tag ok"><i></i>Vault NFTs shown below</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap stake-grid">
+    <section class="card">
+      <div class="card-head"><span>Your swap</span><span class="pct" id="swWalletHead">Not connected</span></div>
+      <div class="card-body">
+        <div class="sw-collections" id="swCollections"></div>
+        <div class="wallet-row">
+          <button class="btn btn-dark" id="swConnectBtn" type="button">Connect wallet</button>
+          <button class="btn btn-ghost" id="swSwitchBtn" type="button">Switch to Robinhood Chain</button>
+          <span class="wallet-pill" id="swWalletPill" hidden>—</span>
+        </div>
+        <div class="msg err" id="swWalletMsg"></div>
+        <div class="msg warn" id="swWalletWarn"></div>
+
+        <div class="swap-pick">
+          <div class="swap-box">
+            <span class="eyebrow">You give</span>
+            <div class="copy-hint" id="swGiveHint" style="margin-top:6px">Connect a wallet to see the BELIEF NFTs you hold.</div>
+            <div class="token-list" id="swOwnedList"></div>
+          </div>
+          <div class="swap-arrow">⇄</div>
+          <div class="swap-box">
+            <span class="eyebrow">You receive</span>
+            <div class="copy-hint" id="swWantHint" style="margin-top:6px">Pick one or more of the NFTs held in the vault below.</div>
+            <div class="token-list" id="swWantList"></div>
+          </div>
+        </div>
+        <div id="swPreview"></div>
+
+        <div class="action-block">
+          <span class="step-label">Vault NFTs</span>
+          <h3>Pick the one you want.</h3>
+          <p class="sub">These BELIEF NFTs are held in the flip vault, with their rarity tier shown. Tap one or several you want — the page adds up the values and tells you what it takes.</p>
+          <p class="copy-hint" style="margin-top:6px"><b>Swap bonus:</b> every NFT you swap earns <b>1 point</b> — swap 2 NFTs, earn 2 points. Points are added to your balance automatically and can be used for flips or claiming spots.</p>
+          <div class="vault-grid" id="swVaultGrid"><span class="token-empty">Loading the vault…</span></div>
+          <div class="row" style="margin-top:16px">
+            <button class="btn btn-sienna btn-lg" id="swSwapBtn" type="button" disabled>Swap NFTs</button>
+            <span class="copy-hint" id="swSummary" style="margin-top:0"></span>
+          </div>
+          <div class="msg err" id="swMsg"></div>
+        </div>
+
+        <div class="action-block">
+          <span class="step-label">Your swaps</span>
+          <h3>Swap history.</h3>
+          <div class="flip-history" id="swHistory"><span class="token-empty">Connect a wallet to see your swaps.</span></div>
+        </div>
+      </div>
+    </section>
+    <div class="sw-float" id="swFloat" aria-live="polite">
+      <span class="sw-float-text" id="swFloatText"></span>
+      <button class="sw-float-btn" id="swFloatBtn" type="button">Swap NFTs</button>
+    </div>
+
+    <aside>
+      <div class="side-card">
+        <span class="eyebrow">How it works</span>
+        <h3 style="margin-top:10px">Trade inside the vault.</h3>
+        <ol class="howlist">
+          <li>Connect your wallet and pick the BELIEF NFT(s) you want to give.</li>
+          <li>Pick the vault NFT(s) you want in return — tap several to receive several (their tiers show the value).</li>
+          <li>Same tier = 1-for-1. Higher tier = several lower-tier NFTs (the ladder is set by the owner).</li>
+          <li>Press Swap and confirm in your wallet.</li>
+        </ol>
+        <div class="notice" style="margin-top:18px">
+          <span><b>Rarity ladder.</b> Common → Uncommon → Rare → Epic → Legendary. Each step costs a set number of lower-tier NFTs; surplus value isn’t refunded. Swaps are final once confirmed.</span>
+        </div>
+      </div>
+      <div class="side-card" style="margin-top:16px">
+        <span class="eyebrow">Want to flip instead?</span>
+        <h3 style="margin-top:10px">Try the flip game.</h3>
+        <p style="font-size:13.5px;color:var(--ink-soft);margin:10px 0 0">Flip points or an NFT against the vault — Heads or Tails.</p>
+        <div class="row" style="margin-top:14px">
+          <a class="btn btn-dark btn-sm" href="#flip">Go to Flip</a>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- ===================== PUBLIC CAMPAIGNS LIST VIEW ===================== -->
+<div class="view" id="view-campaigns">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Community campaigns · Robinhood Chain</span>
+      <h1>Live <em>campaigns.</em></h1>
+      <p class="lede">Discover live holder campaigns from the BELIEF community and partner managers. Verify your wallet on-chain, complete the tasks and claim your spot.</p>
+      <div class="chips">
+        <span class="chip-tag"><i></i>GTD &amp; FCFS spots</span>
+        <span class="chip-tag ok"><i></i>On-chain verification</span>
+      </div>
+    </div>
+  </header>
+  <main class="wrap mgr-wrap">
+    <div class="camp-list" id="campaignsList"><span class="token-empty">Loading live campaigns…</span></div>
+    <div class="notice" style="margin-top:22px">
+      <span>Want to run your own campaign? <a href="#manager" style="text-decoration:underline">Open the manager console</a> — create GTD/FCFS spots, custom on-chain requirements and X tasks. Campaigns go live instantly.</span>
+    </div>
+  </main>
+</div>
+
+<!-- ===================== MANAGER VIEW ===================== -->
+<div class="view" id="view-manager">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Campaign manager</span>
+      <h1>Run <em>your campaign.</em></h1>
+      <p class="lede">Create holder campaigns with GTD/FCFS spots, custom on-chain requirements and X tasks. Campaigns go live instantly when you launch them.</p>
+      <div class="chips">
+        <span class="chip-tag"><i></i>Self-serve</span>
+        <span class="chip-tag ok"><i></i>On-chain verification</span>
+      </div>
+    </div>
+  </header>
+  <main class="wrap mgr-wrap">
+    <div id="mgrAuth" class="mgr-auth">
+      <div class="card">
+        <div class="card-head"><span id="mgrAuthHead">Manager access</span><span class="pct" id="mgrAuthPct">Sign in</span></div>
+        <div class="card-body">
+          <div id="mgrPaneLogin">
+            <div class="field"><label for="mgrLoginEmail">Email</label><input class="input" id="mgrLoginEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+            <div class="field"><label for="mgrLoginPass">Password</label><input class="input" id="mgrLoginPass" type="password" autocomplete="current-password" placeholder="Password"></div>
+            <div class="msg err" id="mgrLoginMsg"></div>
+            <button class="btn btn-sienna" id="mgrLoginBtn" type="button" style="width:100%;margin-top:16px">Sign in</button>
+            <div class="mgr-links">
+              <button class="link-btn" id="mgrGoForgot" type="button">Forgot password?</button>
+              <span>Don’t have an account? <button class="link-btn" id="mgrGoSignup" type="button">Sign up</button></span>
+            </div>
+          </div>
+          <div id="mgrPaneSignup" hidden>
+            <div class="field"><label for="mgrSuName">Name</label><input class="input" id="mgrSuName" type="text" autocomplete="name" placeholder="Your name"></div>
+            <div class="field"><label for="mgrSuX">X handle</label><input class="input mono" id="mgrSuX" type="text" autocomplete="off" spellcheck="false" placeholder="@yourhandle"></div>
+            <div class="field"><label for="mgrSuEmail">Email</label><input class="input" id="mgrSuEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+            <div class="field"><label for="mgrSuPass">Password</label><input class="input" id="mgrSuPass" type="password" autocomplete="new-password" placeholder="At least 8 characters"></div>
+            <div class="field"><label for="mgrSuPass2">Confirm password</label><input class="input" id="mgrSuPass2" type="password" autocomplete="new-password" placeholder="Type your password again"></div>
+            <div class="msg err" id="mgrSuMsg"></div>
+            <button class="btn btn-sienna" id="mgrSuBtn" type="button" style="width:100%;margin-top:16px">Create account</button>
+            <div class="copy-hint">No email verification needed — your account is active right away.</div>
+            <button class="mgr-back" id="mgrGoLogin" type="button">← Back to login</button>
+          </div>
+          <div id="mgrPaneForgot" hidden>
+            <div class="field"><label for="mgrFgEmail">Email</label><input class="input" id="mgrFgEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+            <div class="msg" id="mgrFgMsg"></div>
+            <button class="btn btn-sienna" id="mgrFgBtn" type="button" style="width:100%;margin-top:16px">Send reset link</button>
+            <div class="copy-hint">We’ll email a reset link that expires in 1 hour and can be used once.</div>
+            <button class="mgr-back" id="mgrFgBack" type="button">← Back to login</button>
+          </div>
+          <div id="mgrPaneReset" hidden>
+            <span class="step-label">Password reset</span>
+            <h3 style="margin-top:8px">Choose a new password.</h3>
+            <div class="field"><label for="mgrRsPass">New password</label><input class="input" id="mgrRsPass" type="password" autocomplete="new-password" placeholder="At least 8 characters"></div>
+            <div class="field"><label for="mgrRsPass2">Confirm new password</label><input class="input" id="mgrRsPass2" type="password" autocomplete="new-password" placeholder="Type your new password again"></div>
+            <div class="msg" id="mgrRsMsg"></div>
+            <button class="btn btn-sienna" id="mgrRsBtn" type="button" style="width:100%;margin-top:16px">Reset password</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="mgrApp" hidden>
+      <div class="admin-head">
+        <div>
+          <span class="eyebrow">Manager</span>
+          <h1 id="mgrHello">Your campaigns.</h1>
+          <p class="sub" id="mgrWho"></p>
+        </div>
+        <div class="row">
+          <button class="btn btn-sienna btn-sm" id="mgrNewBtn" type="button">+ New campaign</button>
+          <button class="btn btn-dark btn-sm" id="mgrLogoutBtn" type="button">Log out</button>
+        </div>
+      </div>
+      <div class="msg" id="mgrMsg"></div>
+      <div id="mgrListView">
+        <div id="mgrList" class="mgr-list"></div>
+      </div>
+      <div id="mgrBuilderView" hidden></div>
+      <div id="mgrAdminView" hidden></div>
+    </div>
+  </main>
+</div>
+
+<!-- ===================== PUBLIC CAMPAIGN VIEW ===================== -->
+<div class="view" id="view-campaign">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow" id="cpEyebrow">Holder campaign</span>
+      <div style="display:flex;align-items:center;gap:14px;margin-top:14px">
+        <img id="cpLogo" class="pc-logo-lg" alt="" hidden>
+        <h1 id="cpTitle" style="margin:0">Campaign</h1>
+      </div>
+      <p class="lede" id="cpDesc"></p>
+      <div class="chips" id="cpChips"></div>
+    </div>
+  </header>
+  <main class="wrap claim-grid">
+    <section class="card">
+      <div class="card-head"><span>Campaign claim</span><span class="pct" id="cpHeadPct">Loading…</span></div>
+      <div class="card-body" id="cpBody"><span class="token-empty">Loading campaign…</span></div>
+    </section>
+    <aside id="cpAside"></aside>
+  </main>
+</div>
+
+
+<!-- ===================== MY ACTIVITIES VIEW ===================== -->
+<div class="view" id="view-activity">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Your wallet · Read-only</span>
+      <h1>My <em>activities.</em></h1>
+      <p class="lede">Everything this wallet has done on BELIEF — claims, campaign entries, swaps, flips and staking — pulled live from the site and the chain. Nothing is signed or changed here.</p>
+      <div class="chips">
+        <span class="chip-tag"><i></i>Newest first</span>
+        <span class="chip-tag ok"><i></i>Read-only</span>
+      </div>
+    </div>
+  </header>
+  <main class="wrap mgr-wrap">
+    <div id="activityBody"><span class="token-empty">Loading your activity…</span></div>
+  </main>
+</div>
+
+<!-- ===================== MY CLAIMS VIEW ===================== -->
+<div class="view" id="view-myclaims">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Claims · Projects &amp; campaigns</span>
+      <h1>My <em>claims.</em></h1>
+      <p class="lede">Every BELIEF project and community campaign claim for this wallet, with its tier and approval status. Status is checked live against the claim backend.</p>
+      <div class="chips" id="myClaimsChips">
+        <span class="chip-tag"><i></i>GTD &amp; FCFS</span>
+        <span class="chip-tag ok"><i></i>Live status</span>
+      </div>
+    </div>
+  </header>
+  <main class="wrap mgr-wrap">
+    <div id="myClaimsBody"><span class="token-empty">Loading your claims…</span></div>
+  </main>
+</div>
+
+<!-- ===================== ROADMAP / ABOUT VIEW ===================== -->
+<div class="view" id="view-roadmap">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">Roadmap · About BELIEF</span>
+      <h1>The path <em>so far.</em></h1>
+      <p class="lede">BELIEF is a 2,222-piece hand-inked NFT collection of faith, identity, unity &amp; coexistence on Robinhood Chain (chain ID 4663). From sketchbook to a live holder portal — claim, staking, points, flip, swap and community campaigns are all live.</p>
+      <div class="chips">
+        <span class="chip-tag"><i></i>2,222 pieces</span>
+        <span class="chip-tag"><i></i>Chain ID 4,663</span>
+        <span class="chip-tag ok"><i></i>Live on-chain</span>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="rm-sec">
+      <div class="sec-head">
+        <span class="eyebrow">About BELIEF</span>
+        <h2>Faith, identity, unity &amp; coexistence.</h2>
+        <p>One hand-inked face at a time — a 2,222-piece generative collection built on Robinhood Chain.</p>
+      </div>
+      <div class="rm-grid">
+        <div class="rm-card">
+          <span class="eyebrow">What it is</span>
+          <h3>A 2,222-piece collection.</h3>
+          <p>BELIEF is a 2,222-piece hand-inked NFT collection of faith, identity, unity &amp; coexistence on Robinhood Chain (chain ID 4663). Every piece is assembled from layered hand-inked traits — no two faces alike.</p>
+          <ul>
+            <li>2,222 unique combinations</li>
+            <li>Layered trait &amp; rarity system</li>
+            <li>Free mint on Robinhood Chain · holders first</li>
+          </ul>
+        </div>
+        <div class="rm-card">
+          <span class="eyebrow">What it comprises</span>
+          <h3>The BELIEF holder portal.</h3>
+          <p>Everything a holder needs lives in one place — all verified read-only on-chain, with no seed phrase or signature required.</p>
+          <ul>
+            <li><b>Art, traits &amp; rarity</b> — the 2,222-piece collection</li>
+            <li><b>Holder claim</b> — GTD &amp; FCFS spots for live projects</li>
+            <li><b>Staking &amp; points</b> — stake BELIEF on-chain, earn points daily</li>
+            <li><b>Flip &amp; Swap</b> — flip points or NFTs, swap within the vault</li>
+            <li><b>Community campaigns</b> — managers host their own holder campaigns</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="rm-sec">
+      <div class="sec-head">
+        <span class="eyebrow">The pipeline</span>
+        <h2>How it works, step by step.</h2>
+        <p>From wallet verification to claiming, staking, flipping, swapping and running a campaign.</p>
+      </div>
+      <div class="rm-pipe">
+        <div class="rm-step"><div class="n">01</div><h4>Verify wallet</h4><p>Connect or paste your 0x address. The site reads your BELIEF balance and staking points straight from Robinhood Chain — read-only, no signature, no gas.</p></div>
+        <div class="rm-step"><div class="n">02</div><h4>Complete tasks</h4><p>Follow, like, repost, comment, tag friends, join Discord/Telegram or complete other tasks set by the project or campaign manager.</p></div>
+        <div class="rm-step"><div class="n">03</div><h4>Seal claim</h4><p>Enter your X handle and submit. Your wallet, tier and handle are recorded; approved claims are listed for the snapshot.</p></div>
+        <div class="rm-step"><div class="n">04</div><h4>Stake &amp; earn</h4><p>Stake BELIEF NFTs on-chain to earn points every day. Points can qualify you for spots and power flips.</p></div>
+        <div class="rm-step"><div class="n">05</div><h4>Flip</h4><p>Flip your points (30% win) or a BELIEF NFT against the vault — win points or lose the NFT to the treasury.</p></div>
+        <div class="rm-step"><div class="n">06</div><h4>Swap</h4><p>Swap BELIEF NFTs for others held in the vault, 1-for-1 within a tier, or trade several lower-tier NFTs for one higher-tier NFT.</p></div>
+        <div class="rm-step"><div class="n">07</div><h4>Community campaigns</h4><p>Managers create a campaign, set GTD/FCFS spots, requirements and tasks, share a link, and auto-raffle winners — with Discord auto-post.</p></div>
+      </div>
+    </section>
+
+    <section class="rm-sec">
+      <div class="sec-head">
+        <span class="eyebrow">Roadmap</span>
+        <h2>The path so far.</h2>
+        <p>From sketchbook to a live holder portal — claim, staking, points, flip, swap and community campaigns are all live.</p>
+      </div>
+      <div class="road-grid">
+      <article class="road">
+        <span class="st done">Complete</span>
+        <div class="n">01</div>
+        <h3>Origins</h3>
+        <div class="sub">Sketch to code</div>
+        <p>The art library and the generative engine that assembles it.</p>
+        <ul><li>2,222 unique combinations</li><li>Layered trait system</li></ul>
+      </article>
+      <article class="road">
+        <span class="st done">Complete</span>
+        <div class="n">02</div>
+        <h3>Mint day</h3>
+        <div class="sub">Launch</div>
+        <p>2,222 pieces minted. Verified holders went first.</p>
+        <ul><li>Free mint + gas</li><li>GTD then FCFS window</li></ul>
+      </article>
+      <article class="road">
+        <span class="st done">Complete</span>
+        <div class="n">03</div>
+        <h3>Reveal</h3>
+        <div class="sub">Art revealed</div>
+        <p>Full art reveal, traits and rarity rankings live.</p>
+        <ul><li>Traits revealed</li><li>Rarity rankings live</li></ul>
+      </article>
+      <article class="road">
+        <span class="st now">Live now</span>
+        <div class="n">04</div>
+        <h3>Holder claim</h3>
+        <div class="sub">Community</div>
+        <p>Holder verification and tiered mint spots for live projects.</p>
+        <ul><li>FCFS and GTD spots</li><li>Points can qualify</li></ul>
+      </article>
+      <article class="road">
+        <span class="st now">Live now</span>
+        <div class="n">05</div>
+        <h3>Staking &amp; points</h3>
+        <div class="sub">Holder benefits</div>
+        <p>Stake BELIEF on-chain and earn points every day.</p>
+        <ul><li>Staking live</li><li>Points accrue per staked NFT</li></ul>
+      </article>
+      <article class="road">
+        <span class="st now">Live now</span>
+        <div class="n">06</div>
+        <h3>Flip &amp; Swap</h3>
+        <div class="sub">Live now</div>
+        <p>Flip your points (30% win) or a BELIEF NFT (5% win) against the vault — or swap your BELIEF for another NFT held in the vault, 1-for-1.</p>
+        <ul><li>Flip points · 30% win</li><li>Flip an NFT · win 3–15 pts or lose it</li><li>Swap NFTs in the vault</li></ul>
+      </article>
+      <article class="road">
+        <span class="st now">Live now</span>
+        <div class="n">07</div>
+        <h3>Community campaigns</h3>
+        <div class="sub">For DAOs &amp; collab managers</div>
+        <p>Any community manager can host their own campaign on BELIEF — set requirements and tasks, share a link, and let the auto-raffle pick winners.</p>
+        <ul><li>Manager accounts &amp; campaign builder</li><li>GTD / FCFS spots · NFT hold, Discord role or points</li><li>Auto-raffle winners · Discord auto-post</li></ul>
+      </article>
+    </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== ADMIN VIEW ===================== -->
+<div class="view" id="view-admin">
+  <div class="gate" id="adGate">
+    <div class="gate-card">
+      <a class="brand" href="#home">
+        <span class="brand-mark"><img src="img-1.jpeg" alt="BELIEF logo"></span>
+        <span class="brand-word">BELIEF</span>
+      </a>
+      <span class="eyebrow">Admin</span>
+      <h1>Owner console.</h1>
+      <p>Configure claim tiers, tasks and review submitted claims.</p>
+      <div class="field">
+        <label for="adPassInput">Admin password</label>
+        <input class="input mono" id="adPassInput" type="password" placeholder="Password" autocomplete="current-password">
+        <div class="msg err" id="adPassMsg"></div>
+      </div>
+      <button class="btn btn-sienna" id="adUnlockBtn" type="button" style="width:100%;margin-top:16px">Unlock</button>
+      <p style="font-size:11.5px;margin-top:16px"><b>Secure login.</b> Your password is checked by the server (Apps Script) — it is not stored in this page’s source. A session lasts 12 hours on this device.</p>
+    </div>
+  </div>
+
+  <div id="adApp" hidden>
+    <main class="wrap admin-wrap">
+      <div class="admin-head">
+        <div>
+          <span class="eyebrow">Owner console</span>
+          <h1>Claim settings &amp; submissions.</h1>
+        </div>
+        <button class="btn btn-dark btn-sm" id="adLockBtn" type="button">Lock</button>
+      </div>
+
+      <div class="notice" id="adModeNote"></div>
+
+      <div class="tabs">
+        <button class="tab on" data-tab="settings" type="button">Settings &amp; tasks</button>
+        <button class="tab" data-tab="claims" type="button">Claims <span id="adClaimCountTab"></span></button>
+        <button class="tab" data-tab="flips" type="button">Flips <span id="adFlipCountTab"></span></button>
+        <button class="tab" data-tab="swaps" type="button">Swaps <span id="adSwapCountTab"></span></button>
+      </div>
+
+      <section class="panel" id="adPanelSettings">
+        <div class="admin-grid">
+          <div class="box">
+            <span class="eyebrow">Tier rules</span>
+            <h3 style="margin-top:10px">Eligibility &amp; caps</h3>
+            <p class="sub">A wallet holding at least the GTD threshold gets a guaranteed spot; at least the FCFS threshold gets a first-come spot. Below FCFS is refused with the exact count.</p>
+            <div class="form-grid">
+              <div class="field"><label for="adFcfsThreshold">FCFS threshold (NFTs)</label><input class="input mono" id="adFcfsThreshold" type="number" min="0" step="1"></div>
+              <div class="field"><label for="adGtdThreshold">GTD threshold (NFTs)</label><input class="input mono" id="adGtdThreshold" type="number" min="0" step="1"></div>
+              <div class="field"><label for="adPointsPerDay">Staking points per NFT per day</label><input class="input mono" id="adPointsPerDay" type="number" min="0" step="0.1"></div>
+              <div class="field"><label for="adSwapUpgrade">Swap upgrade: NFTs per tier step</label><input class="input mono" id="adSwapUpgrade" type="number" min="1" step="1"></div>
+            </div>
+          </div>
+
+          <div class="box">
+            <span class="eyebrow">Flip points (NFT flips)</span>
+            <h3 style="margin-top:10px">BELIEF NFT flip points odds</h3>
+            <p class="sub">On a points win the NFT stays in the player's wallet and 3, 6, 9, 12 or 15 points are added to their balance. Percentages must total 100% and losing must be the highest. Requires FlipVault V4 (set as Flip vault below).</p>
+            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink-soft);font-family:var(--mono)"><input type="checkbox" id="adFlipPtsEnabled"> Points flips enabled</label>
+            <div class="form-grid">
+              <div class="field"><label for="adFlipPtsLosePct">Lose %</label><input class="input mono adflp" id="adFlipPtsLosePct" type="number" min="0" max="100" step="1"></div>
+              <div class="field"><label for="adFlipPts3Pct">+3 pts %</label><input class="input mono adflp" id="adFlipPts3Pct" type="number" min="0" max="100" step="1"></div>
+              <div class="field"><label for="adFlipPts6Pct">+6 pts %</label><input class="input mono adflp" id="adFlipPts6Pct" type="number" min="0" max="100" step="1"></div>
+              <div class="field"><label for="adFlipPts9Pct">+9 pts %</label><input class="input mono adflp" id="adFlipPts9Pct" type="number" min="0" max="100" step="1"></div>
+              <div class="field"><label for="adFlipPts12Pct">+12 pts %</label><input class="input mono adflp" id="adFlipPts12Pct" type="number" min="0" max="100" step="1"></div>
+              <div class="field"><label for="adFlipPts15Pct">+15 pts %</label><input class="input mono adflp" id="adFlipPts15Pct" type="number" min="0" max="100" step="1"></div>
+            </div>
+            <div class="adflptotal" id="adFlipPtsTotal">Total: 100%</div>
+          </div>
+
+          <div class="box">
+            <div class="row-between">
+              <div>
+                <span class="eyebrow">Swap collections</span>
+                <h3 style="margin-top:10px">Partner NFTs in the Swap view</h3>
+                <p class="sub">Add another collection so holders can pick it on the Swap page and optionally the Flip page. Each collection uses its own NFT contract, vault contract, tier trait, logo, flip coin logo and flip win percentage. Leave the vault empty if it has no vault yet.</p>
+              </div>
+              <button class="btn btn-dark btn-sm" id="adAddSwapCollectionBtn" type="button">+ Add collection</button>
+            </div>
+            <div id="adSwapCollections" style="margin-top:14px"></div>
+          </div>
+
+          <div class="box">
+            <span class="eyebrow">Holder copy</span>
+            <h3 style="margin-top:10px">Links &amp; note</h3>
+            <div class="field"><label for="adStakingContract">Staking contract address (Robinhood Chain)</label><input class="input mono" id="adStakingContract" type="text" placeholder="0x… (leave empty while staking is not deployed)"></div>
+            <div class="field"><label for="adFlipVault">Flip vault contract (automatic NFT flips)</label><input class="input mono" id="adFlipVault" type="text" placeholder="0x… deployed FlipVault.sol"></div>
+            <div class="field">
+              <label>Automatic swaps (vault v3)</label>
+              <div class="row" style="margin-top:4px">
+                <button class="btn btn-dark btn-sm" id="adUpgradeVaultBtn" type="button">Deploy v3 &amp; migrate vault NFTs</button>
+                <span class="msg" id="adUpgradeVaultMsg" style="margin-top:0"></span>
+              </div>
+              <div class="copy-hint">Upgrades the vault so swaps like 1 Uncommon → 3 Commons settle automatically in one transaction. Connect the vault owner wallet (the treasury wallet) and confirm each step.</div>
+            </div>
+            <div class="field"><label for="adTreasuryWallet">Treasury wallet (flip payouts &amp; losses)</label><input class="input mono" id="adTreasuryWallet" type="text" placeholder="0x…"></div>
+            <div class="field"><label for="adOwnerWallet">BELIEF owner wallet (pinned in campaign claims/winners)</label><input class="input mono" id="adOwnerWallet" type="text" placeholder="0x…"></div>
+            <div class="field"><label for="adPinnedTweetUrl">Pinned tweet URL</label><input class="input mono" id="adPinnedTweetUrl" type="url" placeholder="https://x.com/ThebeliefNFT/status/…"></div>
+            <div class="field"><label for="adNote">Free-text note shown after verification</label><textarea class="input" id="adNote" rows="4" placeholder="e.g. Complete every task before the snapshot…"></textarea></div>
+          </div>
+        </div>
+
+        <div class="box" style="margin-top:18px">
+          <div class="row-between">
+            <div>
+              <span class="eyebrow">Projects</span>
+              <h3 style="margin-top:10px">Claim spots holders can pick</h3>
+              <p class="sub">Each project has a status (live, soon, ended), optional caps, a logo image URL, its X profile link, a retweet link, and its own task list. Add any task you want holders to complete for that project (label, link, type). Every project always includes following the BELIEF NFT X account as a task. Leave a cap at 0 for unlimited spots. One wallet can claim each project once. Points: staked BELIEF NFTs earn points over time at the global rate above; set a project's GTD/FCFS points to let holders who meet that points balance qualify without holding the full NFT count (0 turns it off).</p>
+            </div>
+            <button class="btn btn-dark btn-sm" id="adAddProjectBtn" type="button">+ Add project</button>
+          </div>
+          <div id="adProjectRows" style="margin-top:14px"></div>
+        </div>
+
+        <div class="box" style="margin-top:18px">
+          <div class="row-between">
+            <div>
+              <span class="eyebrow">Task list</span>
+              <h3 style="margin-top:10px">Tasks shown after wallet verification</h3>
+              <p class="sub">Holders see these in order with real links and an honour-system checkbox. Reorder with the arrows.</p>
+            </div>
+            <button class="btn btn-dark btn-sm" id="adAddTaskBtn" type="button">+ Add task</button>
+          </div>
+          <div id="adTaskRows" style="margin-top:14px"></div>
+        </div>
+
+        <div class="box" style="margin-top:18px" id="adDiscordBox">
+          <span class="eyebrow">Discord verification</span>
+          <h3 style="margin-top:10px">Discord OAuth for “Join Discord” tasks</h3>
+          <p class="sub">Used to verify Discord tasks in the main claim flow and in manager campaigns. Create an app at <a href="https://discord.com/developers/applications" target="_blank" rel="noopener" style="text-decoration:underline">discord.com/developers/applications</a>, add the redirect URI below under OAuth2 (it must match exactly), and paste its credentials here. The recommended redirect URI is <span class="mono">https://beliefnft.vercel.app/discord-callback.html</span> — it sends managers straight back to the site without a Google page. Secrets are stored in Apps Script Script Properties and are never returned to the public site.</p>
+          <div class="box" style="margin-top:12px;padding:14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(255,255,255,.03)">
+            <span class="eyebrow">Your Discord connection</span>
+            <p class="sub" style="margin-top:8px">Connect your own Discord account to list the servers you’re in, choose the server and channel to post to, and manage Discord settings.</p>
+            <div class="row" style="margin-top:10px;align-items:center;gap:10px;flex-wrap:wrap">
+              <button class="btn btn-sienna btn-sm" id="adDiscordConnectBtn" type="button">Connect Discord</button>
+              <button class="btn btn-ghost btn-sm" id="adDiscordDisconnectBtn" type="button" hidden>Disconnect</button>
+              <span class="copy-hint" id="adDiscordConnState" style="margin:0">Not connected — connect your Discord to list your servers.</span>
+            </div>
+            <div class="form-grid" style="margin-top:12px">
+              <div class="field"><label for="adDiscordServerSelect">Your Discord servers</label><select class="input" id="adDiscordServerSelect"><option value="">— Connect Discord first —</option></select></div>
+              <div class="field"><label for="adDiscordChannelSelect">Default post channel</label><select class="input" id="adDiscordChannelSelect"><option value="">— Pick a server first —</option></select></div>
+              <div class="field"><label for="adDiscordWinnersChannelSelect">Winners list channel (optional)</label><select class="input" id="adDiscordWinnersChannelSelect"><option value="">— Pick a server first —</option></select></div>
+            </div>
+            <input type="hidden" id="adDiscordWinnersChannelName" value="">
+            <input type="hidden" id="adDiscordChannelName" value="">
+            <div class="field" style="margin-top:12px"><label for="adDiscordRoleSelect">Required role(s) — pick one or more (optional)</label><select class="input" id="adDiscordRoleSelect" multiple size="6"><option value="">Connect Discord and pick a server to load roles</option></select><input type="hidden" id="adDiscordRole" value=""></div>
+            <div class="field" style="margin-top:12px"><label>Auto-raffle role tickets (optional)</label><div id="adDiscordRoleTickets" class="copy-hint">Pick a server to load roles.</div><div class="copy-hint" style="margin-top:6px">Give a role more tickets to increase its members’ chance in the auto-raffle. Roles without a ticket count use 1 ticket.</div></div>
+          </div>
+          <div class="form-grid" style="margin-top:12px">
+            <div class="field"><label for="adDiscordGuild">Discord server / guild ID</label><input class="input mono" id="adDiscordGuild" type="text" placeholder="e.g. 123456789012345678" autocomplete="off" spellcheck="false"></div>
+
+            <div class="field"><label for="adDiscordClientId">OAuth2 client ID</label><input class="input mono" id="adDiscordClientId" type="text" placeholder="Application ID / Client ID" autocomplete="off" spellcheck="false"></div>
+            <div class="field"><label for="adDiscordClientSecret">OAuth2 client secret <span id="adDiscordSecretState"></span></label><input class="input mono" id="adDiscordClientSecret" type="password" placeholder="Paste client secret" autocomplete="new-password"></div>
+            <div class="field" style="grid-column:1/-1"><label for="adDiscordRedirect">Redirect URI (add this exact URL in the Discord Developer Portal → OAuth2 → Redirects)</label><div class="row"><input class="input mono" id="adDiscordRedirect" type="text" placeholder="https://beliefnft.vercel.app/discord-callback.html"><button class="btn btn-ghost btn-sm" id="adDiscordCopyRedirect" type="button">Copy</button><button class="btn btn-ghost btn-sm" id="adDiscordUseSiteRedirect" type="button">Use site callback URL</button></div><div class="copy-hint" style="margin-top:6px">Recommended: <span class="mono" id="adDiscordRecommendedUrl">https://beliefnft.vercel.app/</span> — managers return straight to the site with no Google page. Add it to Discord → OAuth2 → Redirects and press Save Discord settings.</div></div>
+            <div class="field"><label for="adDiscordBotToken">Bot token (optional fallback) <span id="adDiscordBotState"></span></label><input class="input mono" id="adDiscordBotToken" type="password" placeholder="Optional bot token" autocomplete="new-password"></div>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn btn-sienna btn-sm" id="adDiscordSaveBtn" type="button">Save Discord settings</button>
+            <button class="btn btn-ghost btn-sm" id="adDiscordTestBtn" type="button">Test connection</button>
+            <button class="btn btn-ghost btn-sm" id="adDiscordTestPostBtn" type="button">Send test message</button>
+            <span class="msg" id="adDiscordMsg" style="margin-top:0"></span>
+          </div>
+          <div id="adDiscordTestOut" class="copy-hint" style="margin-top:8px;line-height:1.6"></div>
+          <div class="copy-hint" style="margin-top:8px">Scopes used: <span class="mono">identify guilds.members.read</span> and <span class="mono">identify guilds</span> (manager/admin connection). Leave the role blank to only require server membership. Select multiple roles to accept any one of them. The bot must be in the server with View Channels + Send Messages to list channels/roles.<br>If a manager sees Google’s “Sorry, unable to open the file at present” page after Authorize, set the Apps Script deployment to <b>Execute as: Me</b> and <b>Who has access: Anyone</b>.</div>
+        </div>
+
+        <div class="row" style="margin-top:18px">
+          <button class="btn btn-sienna btn-lg" id="adSaveBtn" type="button">Save settings</button>
+          <button class="btn btn-ghost" id="adReloadBtn" type="button">Reload</button>
+          <span class="msg" id="adSaveMsg" style="margin-top:0"></span>
+        </div>
+
+        <div class="box" style="margin-top:22px">
+          <span class="eyebrow">Publishing without a backend</span>
+          <h3 style="margin-top:10px">Config JSON</h3>
+          <p class="sub" id="adConfigExplain"></p>
+          <div class="row" style="margin-top:14px">
+            <button class="btn btn-dark btn-sm" id="adExportConfigBtn" type="button">Download config JSON</button>
+            <button class="btn btn-ghost btn-sm" id="adCopyConfigBtn" type="button">Copy JSON</button>
+          </div>
+          <textarea class="input config-out" id="adConfigOut" readonly spellcheck="false"></textarea>
+        </div>
+      </section>
+
+      <section class="panel" id="adPanelClaims" hidden>
+        <div class="box">
+          <div class="row-between">
+            <div>
+              <span class="eyebrow">Submissions</span>
+              <h3 style="margin-top:10px">Holder claims</h3>
+              <p class="sub">Approve or remove claims as you check the tasks on X. Removed claims free up their tier spot.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="adRefreshClaimsBtn" type="button">Refresh</button>
+          </div>
+          <div class="toolbar">
+            <input class="input" id="adSearchInput" type="search" placeholder="Search handle or wallet…">
+            <select class="input" id="adTierFilter">
+              <option value="">All tiers</option>
+              <option value="fcfs">FCFS</option>
+              <option value="gtd">GTD</option>
+              <option value="spot">Spot</option>
+            </select>
+            <select class="input" id="adStatusFilter">
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="removed">Removed</option>
+            </select>
+            <button class="btn btn-dark btn-sm" id="adExportCsvBtn" type="button">Export CSV</button>
+          </div>
+          <div class="counter-note" id="adClaimsMeta">0 claims</div>
+          <div class="mgr-card" id="adRaffleBox" style="margin-top:16px">
+            <span class="eyebrow">Auto-raffle</span>
+            <h3 style="margin-top:8px;font-size:20px">Pick random winners</h3>
+            <p class="sub" style="margin-top:6px">Randomly selects pending claims (Fisher-Yates, server-side), marks them approved and respects the project’s GTD/FCFS caps. The pinned owner wallet is never entered.</p>
+            <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px;align-items:flex-end">
+              <div class="field" style="margin-top:0;min-width:180px"><label for="adRaffleProject">Project</label><select class="input" id="adRaffleProject"></select></div>
+              <div class="field" style="margin-top:0;min-width:120px"><label for="adRaffleTier">Tier</label><select class="input" id="adRaffleTier"><option value="gtd">GTD</option><option value="fcfs">FCFS</option></select></div>
+              <div class="field" style="margin-top:0;width:110px"><label for="adRaffleCount">Winners (N)</label><input class="input mono" id="adRaffleCount" type="number" min="1" step="1" value="1"></div>
+              <button class="btn btn-sienna btn-sm" id="adRaffleBtn" type="button">Pick winners</button>
+              <button class="btn btn-ghost btn-sm" id="adRaffleCopyBtn" type="button" hidden>Copy winners</button>
+            </div>
+            <div class="msg" id="adRaffleMsg" style="margin-top:8px"></div>
+            <div id="adRaffleOut" class="copy-hint" style="margin-top:8px;line-height:1.6"></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th><th>Project</th><th>X handle</th><th>Wallet</th><th>NFTs</th><th>Tier</th><th>Status</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adClaimsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="adPanelSwaps" hidden>
+        <div class="box">
+          <div class="row-between">
+            <div>
+              <span class="eyebrow">Swap ledger</span>
+              <h3 style="margin-top:10px">NFT swap requests</h3>
+              <p class="sub">Each request means the holder’s NFT has been sent to the treasury wallet. Press <b>Send NFT</b> to deliver the vault NFT they chose (withdraw from vault → send to holder), or <b>Mark paid</b> if you sent it manually.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="adRefreshSwapsBtn" type="button">Refresh</button>
+          </div>
+          <div class="counter-note" id="adSwapsMeta">0 swaps</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Wallet</th><th>Gives</th><th>Wants</th><th>Status</th><th>Tx</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="adSwapsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="adPanelFlips" hidden>
+        <div class="box">
+          <div class="row-between">
+            <div>
+              <span class="eyebrow">Flip ledger</span>
+              <h3 style="margin-top:10px">Points &amp; NFT flips</h3>
+              <p class="sub">Every flip is recorded here. NFT flips marked “pending payout” won — send that wallet one BELIEF NFT from the treasury, then mark it Paid.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="adRefreshFlipsBtn" type="button">Refresh</button>
+          </div>
+          <div class="counter-note" id="adFlipsMeta">0 flips</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Wallet</th><th>Mode</th><th>Amount / Token</th><th>Result</th><th>Status</th><th>Tx</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="adFlipsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <div>
+        <a class="brand" href="#home">
+          <span class="brand-mark"><img src="img-1.jpeg" alt="BELIEF logo"></span>
+          <span class="brand-word">BELIEF</span>
+        </a>
+        <p>A story of faith, identity, unity &amp; coexistence. 2,222 pieces, free to mint.</p>
+      </div>
+      <div class="foot-links">
+        <a id="footX" href="https://x.com/ThebeliefNFT" target="_blank" rel="noopener">X / Twitter</a>
+        <a href="#home">Home</a>
+        <a href="#claim">Claim</a>
+        <a href="#stake">Stake</a>
+        <a href="#campaigns">Campaigns</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#admin">Admin</a>
+        <a href="#manager">Manager</a>
+      </div>
+    </div>
+    <div class="foot-bot">
+      <span>© <span id="yr">2026</span> BELIEF</span>
+      <span>Read-only holder verification · never asks for a seed phrase, private key, or signature.</span>
+    </div>
+  </div>
+</footer>
+
+<!-- ===================== BOTTOM NAV ===================== -->
+<nav class="bnav" id="bottomNav" aria-label="Primary navigation">
+  <div class="bnav-in">
+    <a href="#home" data-route="home" class="on" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+      <span>Home</span>
+    </a>
+    <a href="#stake" data-route="stake">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>
+      <span>Stake</span>
+    </a>
+    <a href="#flip" data-route="flip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/><path d="M12 8v4l2.5 1.5"/></svg>
+      <span>Flip</span>
+    </a>
+    <a href="#swap" data-route="swap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15"/><path d="m15 4 4 4-4 4"/><path d="M20 16H5"/><path d="m9 12-4 4 4 4"/></svg>
+      <span>Swap</span>
+    </a>
+    <a href="#campaigns" data-route="campaigns">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 9h16"/><path d="M8 13h4"/><path d="M8 16h7"/></svg>
+      <span>Campaigns</span>
+    </a>
+    <a href="#admin" data-route="admin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9"/><path d="M18 6h2"/><circle cx="15.5" cy="6" r="2.2"/><path d="M4 12h2"/><path d="M11 12h9"/><circle cx="8.5" cy="12" r="2.2"/><path d="M4 18h9"/><path d="M18 18h2"/><circle cx="15.5" cy="18" r="2.2"/></svg>
+      <span>Admin</span>
+    </a>
+    <a href="#roadmap" data-route="roadmap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg>
+      <span>Roadmap</span>
+    </a>
+    <a href="#manager" data-route="manager">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6.5v5.2c0 4.5 3.2 7.6 8 9.3 4.8-1.7 8-4.8 8-9.3V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>Manager</span>
+    </a>
+    <a href="#myclaims" data-route="myclaims" class="bnav-primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 5-6"/><path d="M20 12a8 8 0 1 1-3.5-6.6"/><path d="M20 4v5h-5"/></svg>
+      <span>My Claims</span>
+    </a>
+  </div>
+</nav>
+
+<script src="app.js"></script>
+<script src="sw-init.js"></script>
+<div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
+  <div class="bp-card" id="beliefPopupCard">
+    <div class="bp-badge" id="beliefPopupBadge">✓</div>
+    <h3 class="bp-title" id="beliefPopupTitle">Done</h3>
+    <p class="bp-msg" id="beliefPopupMsg"></p>
+    <button class="bp-close" id="beliefPopupClose" type="button">OK</button>
+  </div>
+</div>
+<div class="mc-overlay" id="mcPopup" role="dialog" aria-modal="true" aria-live="polite">
+  <div class="mc-modal">
+    <h3>Claim status</h3>
+    <p class="mc-sub" id="mcPopupWallet"></p>
+    <div id="mcPopupList"></div>
+    <button class="mc-close" id="mcPopupClose" type="button">Close</button>
+  </div>
+</div>
+<div class="tier-modal-ov" id="tierModal" role="dialog" aria-modal="true">
+  <div class="tier-modal">
+    <h3 id="tierModalTitle">Pick the spot type</h3>
+    <p id="tierModalSub">Mark this claim as GTD or FCFS.</p>
+    <div class="tier-modal-btns">
+      <button type="button" class="gtd" id="tierModalGtd">GTD</button>
+      <button type="button" class="fcfs" id="tierModalFcfs">FCFS</button>
+    </div>
+    <button type="button" class="tier-modal-cancel" id="tierModalCancel">Cancel</button>
+  </div>
+</div>
+</body>
+</html>
