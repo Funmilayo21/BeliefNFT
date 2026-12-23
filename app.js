@@ -7486,7 +7486,7 @@ $$("[data-scroll]").forEach((a) => {
     }));
     wrap.querySelectorAll("[data-mgr-claims]").forEach((b) => b.addEventListener("click", () => openAdmin(b.dataset.mgrClaims)));
     wrap.querySelectorAll("[data-mgr-copy]").forEach((b) => b.addEventListener("click", async () => {
-      const url = location.origin + "/#c/" + b.dataset.mgrCopy;
+      const url = location.origin + "/c/" + b.dataset.mgrCopy;
       try { await navigator.clipboard.writeText(url); b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy link"; }, 800); }
       catch (e) { window.prompt("Copy campaign link:", url); }
     }));
@@ -8489,7 +8489,7 @@ $$("[data-scroll]").forEach((a) => {
     const wrap = document.getElementById("mgrAdminTable");
     wrap.innerHTML = '<div class="table-wrap mgr-claims" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
       adminOwnerRowHtml() +
-      (claims.length ? '' : '<tr><td colspan="8" style="color:var(--muted);font-size:11.5px">No participant claims yet. Share the public link <span class="mono">' + esc(location.origin + "/#c/" + camp.slug) + '</span> to start collecting claims.</td></tr>') +
+      (claims.length ? '' : '<tr><td colspan="8" style="color:var(--muted);font-size:11.5px">No participant claims yet. Share the public link <span class="mono">' + esc(location.origin + "/c/" + camp.slug) + '</span> to start collecting claims.</td></tr>') +
       claims.map((c) => {
         let tasksTxt = "";
         try {
@@ -11080,4 +11080,16 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       } catch (err) { hide(true); }
     }
   });
+})();
+
+/* Pretty campaign URLs: /c/<slug> opens the campaign page */
+(function () {
+  try {
+    var m = /^\/c\/([^\/?#]+)\/?$/.exec(location.pathname || "");
+    if (m) {
+      var slug = decodeURIComponent(m[1]);
+      history.replaceState(null, "", "/#c/" + encodeURIComponent(slug));
+      if (typeof window.__openCampaignBySlug === "function") window.__openCampaignBySlug(slug);
+    }
+  } catch (e) {}
 })();

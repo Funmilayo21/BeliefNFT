@@ -168,5 +168,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/c/:slug",
+      "destination": "/api/campaign?slug=:slug"
+    }
   ]
 }
