@@ -1803,6 +1803,7 @@ function paintRoute(route) {
   if (route === "swap" && window.__swapOnShow) window.__swapOnShow();
   if (route === "campaigns" && window.__campaignsOnShow) window.__campaignsOnShow();
   if (route === "announcements" && window.__announcementsOnShow) window.__announcementsOnShow();
+  if (route === "home" && window.__homeNewsLoad) window.__homeNewsLoad();
   if (route === "manager" && window.__managerOnShow) window.__managerOnShow();
   if (route === "campaign" && window.__campaignOnShow) window.__campaignOnShow(campaignSlugFromHash());
   if (route === "activity" && window.__activityOnShow) window.__activityOnShow();
@@ -7171,6 +7172,8 @@ $$("[data-scroll]").forEach((a) => {
       if ($("#adPanelFlips")) $("#adPanelFlips").hidden = name !== "flips";
       if ($("#adPanelSwaps")) $("#adPanelSwaps").hidden = name !== "swaps";
       if ($("#adPanelAnnouncements")) $("#adPanelAnnouncements").hidden = name !== "announcements";
+      if ($("#adPanelCampaigns")) $("#adPanelCampaigns").hidden = name !== "campaigns";
+      if (name === "campaigns" && window.__adCampLoad) window.__adCampLoad();
       if (name === "announcements" && window.__adAnnLoad) window.__adAnnLoad();
       if (name === "claims") adLoadClaims().then(renderClaims);
       if (name === "flips") adLoadFlips().then(renderFlips);
@@ -10384,6 +10387,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         reactRow(a) + repliesHtml(a) +
       '</article>';
     }).join("");
+    try { if (document.getElementById("homeAnnList")) renderHomeNews(); } catch (e) {}
     if (highlightId) {
       var el = document.getElementById("ann-" + highlightId);
       if (el && el.scrollIntoView) setTimeout(function () { el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
@@ -10430,13 +10434,11 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t save your reaction.");
       var cur = ann;
       for (var j = 0; j < annList.length; j++) if (String(annList[j].id) === String(id)) { cur = annList[j]; cur.reactions = r.announcement.reactions; cur.myReaction = r.announcement.myReaction; cur.totalReactions = r.announcement.totalReactions; break; }
-      var w2 = document.querySelector('[data-ann-reacts="' + String(id).replace(/"/g, '') + '"]');
-      if (w2) w2.outerHTML = reactRow(cur);
+      document.querySelectorAll('[data-ann-reacts="' + String(id).replace(/"/g, '') + '"]').forEach(function (w2) { w2.outerHTML = reactRow(cur); });
     } catch (err) {
       // Roll back the optimistic change.
       ann.reactions = prev.reactions; ann.myReaction = prev.myReaction;
-      var w3 = document.querySelector('[data-ann-reacts="' + String(id).replace(/"/g, '') + '"]');
-      if (w3) w3.outerHTML = reactRow(ann);
+      document.querySelectorAll('[data-ann-reacts="' + String(id).replace(/"/g, '') + '"]').forEach(function (w3) { w3.outerHTML = reactRow(ann); });
       annMsg((err && err.message) || "Couldn’t save your reaction.");
     } finally { reactBusy[id] = false; }
   });
@@ -10474,10 +10476,33 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     var btn = document.querySelector('[data-ann-reply-send="' + rid.replace(/"/g, '') + '"]');
     if (btn) btn.click();
   });
+  function renderHomeNews() {
+    var box = document.getElementById("homeAnnList");
+    if (!box) return;
+    if (!annList.length) { box.innerHTML = '<div class="token-empty">No announcements yet.</div>'; return; }
+    box.innerHTML = annList.slice(0, 3).map(function (a) {
+      return '<article class="ann-card">' +
+        '<div class="ann-head"><h2 class="ann-title">' + esc(a.title || "") + '</h2><span class="ann-date">' + esc(fmtDate(a.publishedAt)) + '</span></div>' +
+        '<div class="ann-body">' + esc(a.content || "") + '</div>' +
+        reactRow(a) + repliesHtml(a) +
+      '</article>';
+    }).join("");
+  }
+  function loadHomeNews() {
+    var box = document.getElementById("homeAnnList");
+    if (!box) return;
+    if (annList.length) { renderHomeNews(); return; }
+    jsonp({ action: "listAnnouncements", visitorId: visitorId() }).then(function (r) {
+      if (r && r.ok) { annList = r.announcements || []; renderHomeNews(); }
+      else if (box) box.innerHTML = '<div class="token-empty">Couldn’t load announcements.</div>';
+    }).catch(function () { if (box) box.innerHTML = '<div class="token-empty">Couldn’t load announcements.</div>'; });
+  }
+  window.__homeNewsLoad = loadHomeNews;
   window.__announcementsOnShow = loadAnnouncements;
   window.__annRefresh = loadAnnouncements;
   // Boot already painted the route before this block ran, so load now if needed.
   if (typeof currentRoute !== "undefined" && currentRoute === "announcements") loadAnnouncements();
+  if (typeof currentRoute !== "undefined" && currentRoute === "home") loadHomeNews();
 
   /* ---------- Admin dashboard ---------- */
   var adAnns = [];
@@ -10716,4 +10741,61 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     else if (t.id === "mgAnnRefreshBtn") load();
   });
   window.__mgrAnnLoad = load;
+})();
+
+/* Admin: all campaigns list + delete */
+(function () {
+  var list = [];
+  function msg(t, kind) {
+    var el = document.getElementById("adCampMsg");
+    if (!el) return;
+    el.textContent = t || "";
+    el.className = "msg" + (t ? " show " + (kind || "ok") : "");
+  }
+  function fmt(v) { if (!v) return ""; var d = new Date(v); return isNaN(d.getTime()) ? String(v) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
+  function render() {
+    var box = document.getElementById("adCampList");
+    if (!box) return;
+    if (!list.length) { box.innerHTML = '<span class="copy-hint">No campaigns yet.</span>'; return; }
+    box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Created</th><th>Campaign</th><th>Manager</th><th>Status</th><th>Spots</th><th>Claims</th><th>Actions</th></tr></thead><tbody>' +
+      list.map(function (c) {
+        var st = String(c.status || "draft").toLowerCase();
+        return '<tr>' +
+          '<td class="time">' + esc(fmt(c.createdAt)) + '</td>' +
+          '<td><b>' + esc(c.name || "") + '</b><div class="copy-hint" style="margin:0">#c/' + esc(c.slug || "") + '</div></td>' +
+          '<td>' + esc(c.managerName || "—") + '</td>' +
+          '<td><span class="ann-badge ' + (st === "live" ? "published" : "draft") + '">' + esc(st) + '</span></td>' +
+          '<td>GTD ' + (c.gtdCount || 0) + ' · FCFS ' + (c.fcfsCount || 0) + '</td>' +
+          '<td>' + (c.totalClaims || 0) + '</td>' +
+          '<td><div class="row-actions"><button class="btn btn-ghost btn-sm" type="button" data-adcamp-del="' + esc(c.id) + '" data-adcamp-name="' + esc(c.name || "") + '">Delete</button></div></td>' +
+        '</tr>';
+      }).join("") + '</tbody></table></div>';
+  }
+  async function load() {
+    var box = document.getElementById("adCampList");
+    if (box && !list.length) box.innerHTML = '<span class="copy-hint">Loading…</span>';
+    try {
+      var r = await adminApi({ action: "adminListCampaigns" });
+      if (!r || !r.ok) { msg((r && r.error) || "Couldn’t load campaigns.", "err"); return; }
+      list = r.campaigns || [];
+      render();
+    } catch (e) { msg((e && e.message) || "Couldn’t load campaigns.", "err"); }
+  }
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.id === "adCampRefreshBtn") { load(); return; }
+    var del = t.closest("[data-adcamp-del]");
+    if (!del) return;
+    var name = del.dataset.adcampName || "this campaign";
+    if (!window.confirm("Delete \"" + name + "\" and all of its claims? This cannot be undone.")) return;
+    del.disabled = true; del.textContent = "Deleting…";
+    try {
+      var r = await adminApi({ action: "adminDeleteCampaign", id: del.dataset.adcampDel });
+      if (r && r.ok) msg("Deleted \"" + name + "\"" + (r.removedClaims ? " and " + r.removedClaims + " claim(s)" : "") + ".", "ok");
+      else msg((r && r.error) || "Couldn’t delete the campaign.", "err");
+      await load();
+    } catch (err) { msg((err && err.message) || "Couldn’t delete the campaign.", "err"); }
+  });
+  window.__adCampLoad = load;
 })();

@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261222-36">
+<link rel="stylesheet" href="styles.css?v=20261222-38">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -46,6 +46,7 @@
 .ann-head-compact .eyebrow{font-size:10px}
 .ann-head-compact p{margin-top:4px!important;font-size:12.5px!important;line-height:1.45}
 .ann-wrap{padding-top:10px!important;padding-bottom:48px!important}
+@media(max-width:560px){.nav-mgr.nav-mgr-ann{display:inline-flex;padding:5px 9px;font-size:10.5px}}
 .ann-list{display:flex;flex-direction:column;gap:16px}
 .ann-card{background:var(--card,#fff);border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:20px 22px}
 .ann-card.hl{border-color:#c8ff00;box-shadow:0 0 0 2px rgba(200,255,0,.25)}
@@ -77,7 +78,7 @@
 .ann-badge.published{background:rgba(200,255,0,.15);color:#c8ff00}
 .ann-badge.draft{background:rgba(255,255,255,.1);color:#aaa}
 </style>
-<script src="discord-init.js?v=20261222-36"></script>
+<script src="discord-init.js?v=20261222-38"></script>
 </head>
 <body id="top">
 
@@ -93,7 +94,7 @@
     <div class="ts-brand">Cloudflare Turnstile · Human verification</div>
   </div>
 </div>
-<script src="gate.js?v=20261222-36"></script>
+<script src="gate.js?v=20261222-38"></script>
 
 <!-- ===================== APP HEADER + LIVE TICKER ===================== -->
 <nav class="nav" id="nav" aria-label="Site header">
@@ -106,7 +107,7 @@
       <span class="nav-chain"><i></i>Robinhood Chain · 4663</span>
       <button class="nav-sound" id="navSoundBtn" type="button" aria-label="Toggle sound" title="Sound on/off"><span class="nav-sound-ico">🔊</span></button>
       <button class="nav-sound" id="navBellBtn" type="button" aria-label="Notifications" title="Notifications — get alerted when a campaign goes live"><span class="nav-bell-ico">🔔</span></button>
-      <a class="nav-mgr" href="#announcements">Announcements</a>
+      <a class="nav-mgr nav-mgr-ann" href="#announcements">Announcements</a>
       <a class="nav-mgr" href="#campaigns">Campaigns</a>
       <a class="nav-mgr" href="#roadmap">Roadmap</a>
       <a class="nav-mgr" href="#manager">Manager</a>
@@ -311,6 +312,18 @@
   </div>
 </section>
 
+<section class="sec" id="homeNews">
+  <div class="wrap">
+    <div class="sec-head">
+      <div>
+        <span class="eyebrow">News &amp; updates</span>
+        <h2 style="margin-top:10px">Latest announcements.</h2>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="#announcements">All announcements →</a>
+    </div>
+    <div id="homeAnnList" class="ann-list"><div class="token-empty">Loading announcements…</div></div>
+  </div>
+</section>
 
 </div>
 <div class="view" id="view-claim">
@@ -1234,6 +1247,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
         <button class="tab" data-tab="claims" type="button">Claims <span id="adClaimCountTab"></span></button>
         <button class="tab" data-tab="flips" type="button">Flips <span id="adFlipCountTab"></span></button>
         <button class="tab" data-tab="swaps" type="button">Swaps <span id="adSwapCountTab"></span></button>
+        <button class="tab" data-tab="campaigns" type="button">Campaigns</button>
         <button class="tab" data-tab="announcements" type="button">Announcements <span id="adAnnCountTab"></span></button>
       </div>
 
@@ -1483,6 +1497,21 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
         </div>
       </section>
 
+      <section class="panel" id="adPanelCampaigns" hidden>
+        <div class="box">
+          <div class="row-between">
+            <div>
+              <span class="eyebrow">Campaigns</span>
+              <h3 style="margin-top:10px">All manager campaigns</h3>
+              <p class="sub">Review every campaign created by managers. Delete removes the campaign and all of its claims.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="adCampRefreshBtn" type="button">Refresh</button>
+          </div>
+          <div class="msg" id="adCampMsg" style="margin-top:8px"></div>
+          <div id="adCampList" style="margin-top:14px"><span class="copy-hint">Loading…</span></div>
+        </div>
+      </section>
+
       <section class="panel" id="adPanelAnnouncements" hidden>
         <div class="box">
           <div class="row-between">
@@ -1562,6 +1591,10 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 9h16"/><path d="M8 13h4"/><path d="M8 16h7"/></svg>
       <span>Campaigns</span>
     </a>
+    <a href="#announcements" data-route="announcements">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Z"/><path d="M17 9a4 4 0 0 1 0 6"/><path d="M19.5 6.5a8 8 0 0 1 0 11"/></svg>
+      <span>News</span>
+    </a>
     <a href="#admin" data-route="admin">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9"/><path d="M18 6h2"/><circle cx="15.5" cy="6" r="2.2"/><path d="M4 12h2"/><path d="M11 12h9"/><circle cx="8.5" cy="12" r="2.2"/><path d="M4 18h9"/><path d="M18 18h2"/><circle cx="15.5" cy="18" r="2.2"/></svg>
       <span>Admin</span>
@@ -1581,8 +1614,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261222-36"></script>
-<script src="sw-init.js?v=20261222-36"></script>
+<script src="app.js?v=20261222-38"></script>
+<script src="sw-init.js?v=20261222-38"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
     <div class="bp-badge" id="beliefPopupBadge">✓</div>
