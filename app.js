@@ -993,12 +993,13 @@ async function postBackend(params, timeoutMs) {
 }
 async function backendAction(params, timeoutMs) {
   if (!CONFIG.endpoint) return { ok: true };
-  try { return await postBackend(params, timeoutMs); }
+  const done = (r) => { try { if (window.beliefClearReadCache) window.beliefClearReadCache(); } catch (e) {} return r; };
+  try { return done(await postBackend(params, timeoutMs)); }
   catch (e) {
     // Only fall back to GET for small payloads; a base64 image cannot fit in a URL.
     const size = JSON.stringify(params || {}).length;
     if (size > 6000) throw e;
-    return await jsonp(params, timeoutMs);
+    return done(await jsonp(params, timeoutMs));
   }
 }
 
@@ -6254,6 +6255,109 @@ $$("[data-scroll]").forEach((a) => {
     const label = chosen ? String(c.tier || "").toUpperCase() : "Spot";
     return '<button class="tier-pick-btn' + (chosen ? " chosen " + esc(c.tier) : "") + '" type="button" data-ad-tier="1" data-claim-id="' + esc(c.claimId || c.id || "") + '" data-wallet="' + esc(c.wallet) + '" data-project="' + esc(c.project || "") + '">' + esc(label) + '</button>';
   }
+  function adClaimKey(c) {
+    return String(c.claimId || c.id || (String(c.wallet || "") + "|" + String(c.project || "belief")));
+  }
+  function adClaimSig(c) {
+    return [c.status || "", c.tier || "", c.tierChosen || "", c.xHandle || "", c.wallet || "", c.nftCount || "", c.chain || "", c.timestamp || ""].join("|");
+  }
+  function adClaimRowHtml(c) {
+    const status = ["pending", "approved", "removed"].indexOf(c.status) >= 0 ? c.status : "pending";
+    const walletEsc = esc(c.wallet);
+    const idAttr = ' data-claim-id="' + esc(c.claimId || c.id) + '" data-project="' + esc(c.project || "") + '"';
+    return '<tr data-claim-row="' + esc(adClaimKey(c)) + '" data-claim-sig="' + esc(adClaimSig(c)) + '">' +
+      '<td class="time">' + esc(fmtTime(c.timestamp)) + '</td>' +
+      '<td><b>' + esc(c.projectName || c.project || "—") + '</b></td>' +
+      '<td><b>' + esc(c.xHandle || "—") + '</b></td>' +
+      '<td class="wallet" title="' + walletEsc + '">' + (c.chain === "solana" ? '<span class="tier-pill spot" style="margin-right:6px">SOL</span>' : '<span class="tier-pill" style="margin-right:6px">EVM</span>') + esc(c.wallet) + '</td>' +
+      '<td><b>' + esc(c.nftCount) + '</b></td>' +
+      '<td>' + adTierCell(c) + '</td>' +
+      '<td><span class="status-pill ' + status + '">' + (status === "approved" ? "Approved · " + esc(c.tier ? c.tier.toUpperCase() : "—") : status) + '</span>' +
+        (status === "approved" ? '<span class="approved-badge">Approved for ' + esc(c.tier ? c.tier.toUpperCase() : "spot") + '</span>' : '') + '</td>' +
+      '<td><div class="row-actions">' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-status="approved" data-wallet="' + walletEsc + '"' + idAttr + (status === "approved" ? " disabled" : "") + '>Approve</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-status="removed" data-wallet="' + walletEsc + '"' + idAttr + (status === "removed" ? " disabled" : "") + '>Remove</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-status="pending" data-wallet="' + walletEsc + '"' + idAttr + (status === "pending" ? " disabled" : "") + '>Pending</button>' +
+      '</div></td>' +
+    '</tr>';
+  }
+  function adRenderClaimsMeta() {
+    const rows = filteredClaims();
+    const total = adClaims.length;
+    const tab = $("#adClaimCountTab"); if (tab) tab.textContent = total ? "(" + total + ")" : "";
+    const meta = $("#adClaimsMeta");
+    if (meta) meta.textContent = rows.length + " of " + total + " claim" + (total === 1 ? "" : "s") + " · " + adClaims.filter((c) => c.status === "pending").length + " pending";
+  }
+  /* Update just one row (or remove it if it no longer matches the active
+     search/filter). Scroll position, search box and filter stay untouched. */
+  function adSyncClaimRow(c) {
+    const body = $("#adClaimsBody");
+    if (!body) return;
+    const key = adClaimKey(c);
+    const rows = filteredClaims();
+    const idx = rows.findIndex((x) => adClaimKey(x) === key);
+    let tr = null;
+    const trs = body.querySelectorAll("tr[data-claim-row]");
+    for (let i = 0; i < trs.length; i++) { if (trs[i].getAttribute("data-claim-row") === key) { tr = trs[i]; break; } }
+    if (idx < 0) {
+      if (tr) tr.remove();
+      adRenderClaimsMeta();
+      if (!rows.length) renderClaims();
+      return;
+    }
+    const tmp = document.createElement("tbody");
+    tmp.innerHTML = adClaimRowHtml(c);
+    const newTr = tmp.firstElementChild;
+    if (!newTr) return;
+    if (tr) {
+      if (tr.getAttribute("data-claim-sig") !== adClaimSig(c)) tr.replaceWith(newTr);
+    } else {
+      const ordered = body.querySelectorAll("tr[data-claim-row]");
+      const after = ordered[idx] || null;
+      if (after) body.insertBefore(newTr, after); else body.appendChild(newTr);
+    }
+    const emptyRow = body.querySelector("tr.empty-row");
+    if (emptyRow) emptyRow.remove();
+    adRenderClaimsMeta();
+  }
+  function adPatchAllClaimRows() {
+    const body = $("#adClaimsBody");
+    if (!body) { renderClaims(); return; }
+    const rows = filteredClaims();
+    const existingKeys = Array.from(body.querySelectorAll("tr[data-claim-row]")).map((tr) => tr.getAttribute("data-claim-row"));
+    const wantedKeys = rows.map((c) => adClaimKey(c));
+    if (existingKeys.length !== wantedKeys.length || existingKeys.some((k, i) => k !== wantedKeys[i])) { renderClaims(); return; }
+    rows.forEach((c) => {
+      const key = adClaimKey(c);
+      const tr = body.querySelector('tr[data-claim-row="' + (window.CSS && CSS.escape ? CSS.escape(key) : key.replace(/"/g, '\\"')) + '"]');
+      if (!tr) return;
+      if (tr.getAttribute("data-claim-sig") === adClaimSig(c)) return;
+      const tmp = document.createElement("tbody");
+      tmp.innerHTML = adClaimRowHtml(c);
+      const newTr = tmp.firstElementChild;
+      if (newTr) tr.replaceWith(newTr);
+    });
+    adRenderClaimsMeta();
+  }
+  async function adRefreshClaimsSoft() {
+    if (CONFIG.endpoint) {
+      try {
+        const r = await adminApi({ action: "listClaims" });
+        if (r && r.ok && Array.isArray(r.claims)) {
+          adClaims = normalizeClaims(r.claims);
+          writeLocal(K_CLAIMS, adClaims);
+          if (typeof adPopulateRaffleProjects === "function") adPopulateRaffleProjects();
+          adPatchAllClaimRows();
+          return;
+        }
+        if (r && r.ok === false && r.error) adMsg("Backend rejected the claims read: " + r.error, "err");
+      } catch (e) {
+        adMsg("Couldn’t read claims from the endpoint — showing local copy.", "warn");
+      }
+    }
+    adClaims = normalizeClaims(readLocal(K_CLAIMS, []));
+    adPatchAllClaimRows();
+  }
   async function adPickTierFor(claimId, wallet, project) {
     const c = adClaims.find((x) => (claimId && String(x.claimId) === String(claimId)) || (String(x.wallet).toLowerCase() === String(wallet).toLowerCase() && (x.project || "belief") === (project || "belief")));
     if (!c) return;
@@ -6266,18 +6370,17 @@ $$("[data-scroll]").forEach((a) => {
       onPick: async (tier) => {
         const prevTier = c.tier, prevChosen = c.tierChosen;
         c.tier = tier; c.tierChosen = true;
+        adSyncClaimRow(c);
         writeLocal(K_CLAIMS, adClaims);
-        renderClaims();
         if (!CONFIG.endpoint) { adMsg("Marked " + tier.toUpperCase() + " (local demo mode).", "ok"); return; }
         try {
           await postToBackend({ action: "updateClaim", token: adminToken(), wallet: wallet, project: project || c.project || "belief", id: claimId || c.claimId || "", status: c.status, tier: tier });
-          await new Promise((r) => setTimeout(r, 300));
-          await adLoadClaims();
-          renderClaims();
+          await new Promise((r) => setTimeout(r, 250));
+          adSyncClaimRow(c);
           adMsg("Marked " + tier.toUpperCase() + ".", "ok");
         } catch (err) {
           c.tier = prevTier; c.tierChosen = prevChosen;
-          renderClaims();
+          adSyncClaimRow(c);
           adMsg("Couldn’t update the tier — check your connection.", "err");
         }
       }
@@ -6288,34 +6391,13 @@ $$("[data-scroll]").forEach((a) => {
     const rows = filteredClaims();
     const body = $("#adClaimsBody");
     const total = adClaims.length;
-    $("#adClaimCountTab").textContent = total ? "(" + total + ")" : "";
-    $("#adClaimsMeta").textContent = rows.length + " of " + total + " claim" + (total === 1 ? "" : "s") +
-      " · " + adClaims.filter((c) => c.status === "pending").length + " pending";
+    adRenderClaimsMeta();
     if (!rows.length) {
       body.innerHTML = '<tr class="empty-row"><td colspan="8">' +
         (total ? "No claims match these filters." : "No claims yet. Submitted claims will appear here.") + '</td></tr>';
       return;
     }
-    body.innerHTML = rows.map((c) => {
-      const status = ["pending", "approved", "removed"].indexOf(c.status) >= 0 ? c.status : "pending";
-      const walletEsc = esc(c.wallet);
-      const idAttr = ' data-claim-id="' + esc(c.claimId || c.id) + '" data-project="' + esc(c.project || "") + '"';
-      return '<tr>' +
-        '<td class="time">' + esc(fmtTime(c.timestamp)) + '</td>' +
-        '<td><b>' + esc(c.projectName || c.project || "—") + '</b></td>' +
-        '<td><b>' + esc(c.xHandle || "—") + '</b></td>' +
-        '<td class="wallet" title="' + walletEsc + '">' + (c.chain === "solana" ? '<span class="tier-pill spot" style="margin-right:6px">SOL</span>' : '<span class="tier-pill" style="margin-right:6px">EVM</span>') + esc(c.wallet) + '</td>' +
-        '<td><b>' + esc(c.nftCount) + '</b></td>' +
-        '<td>' + adTierCell(c) + '</td>' +
-        '<td><span class="status-pill ' + status + '">' + (status === "approved" ? "Approved · " + esc(c.tier ? c.tier.toUpperCase() : "—") : status) + '</span>' +
-          (status === "approved" ? '<span class="approved-badge">Approved for ' + esc(c.tier ? c.tier.toUpperCase() : "spot") + '</span>' : '') + '</td>' +
-        '<td><div class="row-actions">' +
-          '<button class="btn btn-ghost btn-sm" type="button" data-status="approved" data-wallet="' + walletEsc + '"' + idAttr + (status === "approved" ? " disabled" : "") + '>Approve</button>' +
-          '<button class="btn btn-ghost btn-sm" type="button" data-status="removed" data-wallet="' + walletEsc + '"' + idAttr + (status === "removed" ? " disabled" : "") + '>Remove</button>' +
-          '<button class="btn btn-ghost btn-sm" type="button" data-status="pending" data-wallet="' + walletEsc + '"' + idAttr + (status === "pending" ? " disabled" : "") + '>Pending</button>' +
-        '</div></td>' +
-      '</tr>';
-    }).join("");
+    body.innerHTML = rows.map((c) => adClaimRowHtml(c)).join("");
   }
 
   async function setClaimStatus(wallet, status, project, claimId) {
@@ -6339,20 +6421,19 @@ $$("[data-scroll]").forEach((a) => {
       if (changed) writeLocal(K_CLAIMS, localList);
     } catch (e) { /* ignore */ }
     writeLocal(K_CLAIMS, adClaims);
-    renderClaims();
+    adSyncClaimRow(c);
     if (!CONFIG.endpoint) {
       adMsg("Claim marked " + status + " (local demo mode).", "ok");
       return;
     }
     try {
       await postToBackend({ action: "updateClaim", token: adminToken(), wallet: wallet, project: project || (c && c.project) || "belief", id: claimId || (c && c.claimId) || "", status: status });
-      await new Promise((r) => setTimeout(r, 350));
-      await adLoadClaims();
-      renderClaims();
+      await new Promise((r) => setTimeout(r, 250));
+      adSyncClaimRow(c);
       adMsg("Claim marked " + status + ".", "ok");
     } catch (err) {
       c.status = prev;
-      renderClaims();
+      adSyncClaimRow(c);
       adMsg("Couldn’t update the claim — check your connection.", "err");
     }
   }
@@ -6817,8 +6898,7 @@ $$("[data-scroll]").forEach((a) => {
       const note = r.pickedCount < r.requested ? " (only " + r.pickedCount + " of " + r.requested + " available)" : "";
       if (msg) { msg.className = "msg show ok"; msg.textContent = "Picked " + r.pickedCount + " " + String(r.tier || tier).toUpperCase() + " winner" + (r.pickedCount === 1 ? "" : "s") + note + "."; }
       if (window.BeliefPopup) BeliefPopup.show({ type: "win", title: "Winners picked!", message: "Picked " + r.pickedCount + " " + String(r.tier || tier).toUpperCase() + " winner" + (r.pickedCount === 1 ? "" : "s") + " for " + project + note + ".\n" + _adRaffleLast.map((w) => (w.xHandle || "—") + " · " + shortAddr(String(w.wallet || ""))).join("\n"), sound: "claim", stay: true });
-      await adLoadClaims();
-      renderClaims();
+      await adRefreshClaimsSoft();
     } catch (e) {
       if (msg) { msg.className = "msg show err"; msg.textContent = (e && e.message) || "Couldn’t pick winners."; }
     } finally {
@@ -7264,8 +7344,7 @@ $$("[data-scroll]").forEach((a) => {
     $(sel).addEventListener("change", renderClaims);
   });
   $("#adRefreshClaimsBtn").addEventListener("click", async () => {
-    await adLoadClaims();
-    renderClaims();
+    await adRefreshClaimsSoft();
     adMsg("Claims refreshed.", "ok");
   });
   $("#adRefreshFlipsBtn").addEventListener("click", async () => {
@@ -8494,7 +8573,9 @@ $$("[data-scroll]").forEach((a) => {
       '</div>' +
       '<div id="mgrAdminTable"></div>';
     document.getElementById("mgrAdminBack").addEventListener("click", () => { showMgrView("list"); mgrLoadCampaigns(); });
-    document.getElementById("mgrAdminRefresh").addEventListener("click", loadAdminClaims);
+    document.getElementById("mgrAdminRefresh").addEventListener("click", () => loadAdminClaims({ soft: true }));
+    const _mgrAdminTableEl = document.getElementById("mgrAdminTable");
+    if (_mgrAdminTableEl) _mgrAdminTableEl.addEventListener("click", onMgrAdminClick);
     document.getElementById("mgrAdminCsv").addEventListener("click", exportClaimsCsv);
     document.getElementById("mgrRaffleBtn").addEventListener("click", mgrRaffle);
     document.getElementById("mgrRaffleCopyBtn").addEventListener("click", async () => {
@@ -8504,23 +8585,6 @@ $$("[data-scroll]").forEach((a) => {
       catch (e) { window.prompt("Copy winners:", txt); }
     });
     await loadAdminClaims();
-  }
-  async function loadAdminClaims() {
-    const camp = mgrState.adminCampaign;
-    if (!camp) return;
-    mgrMsg("mgrAdminMsg", "");
-    try {
-      const r = await mgrApi({ action: "listCampaignClaims", campaignId: camp.id });
-      if (!r || !r.ok) {
-        mgrMsg("mgrAdminMsg", (r && r.error) || "Couldn’t load claims.");
-        return;
-      }
-      if (r.campaign) mgrState.adminCampaign = Object.assign({}, camp, r.campaign);
-      mgrState.adminClaims = r.claims || [];
-      renderAdminClaims();
-    } catch (e) {
-      mgrMsg("mgrAdminMsg", (e && e.message) || "Couldn’t load claims.");
-    }
   }
   let _mgrRaffleLast = [];
   async function mgrRaffle() {
@@ -8551,7 +8615,7 @@ $$("[data-scroll]").forEach((a) => {
       const note = r.pickedCount < r.requested ? " (only " + r.pickedCount + " of " + r.requested + " available)" : "";
       if (msg) { msg.className = "msg show ok"; msg.textContent = "Picked " + r.pickedCount + " " + String(r.tier || tier).toUpperCase() + " winner" + (r.pickedCount === 1 ? "" : "s") + note + "."; }
       if (window.BeliefPopup) BeliefPopup.show({ type: "win", title: "Winners picked!", message: "Picked " + r.pickedCount + " " + String(r.tier || tier).toUpperCase() + " winner" + (r.pickedCount === 1 ? "" : "s") + " for " + camp.name + note + ".\n" + _mgrRaffleLast.map((w) => (w.xHandle || "—") + " · " + shortAddr(String(w.wallet || "")) + (w.discordUsername ? " · discord @" + w.discordUsername : "")).join("\n"), sound: "claim", stay: true });
-      await loadAdminClaims();
+      await loadAdminClaims({ soft: true });
     } catch (e) {
       if (msg) { msg.className = "msg show err"; msg.textContent = (e && e.message) || "Couldn’t pick winners."; }
     } finally {
@@ -8581,82 +8645,214 @@ $$("[data-scroll]").forEach((a) => {
       '<td><span class="copy-hint" style="margin:0">Not editable</span></td>' +
     '</tr>';
   }
+  function mgrClaimSig(c) {
+    return [c.status || "", c.tier || "", c.tierChosen || "", c.xHandle || "", c.discordUsername || "", c.tasksJson || "", c.tweetLinks || "", c.timestamp || "", c.wallet || ""].join("|");
+  }
+  function mgrClaimRowHtml(c, camp) {
+    let tasksTxt = "";
+    try {
+      const arr = typeof c.tasksJson === "string" ? JSON.parse(c.tasksJson || "[]") : (c.tasksJson || []);
+      tasksTxt = arr.filter((t) => t && t.done).map((t) => t.type === "tag" ? ("tag: " + (t.taggedHandles || "")) : t.type).join(", ");
+    } catch (e) { tasksTxt = ""; }
+    if (c.tweetLinks) tasksTxt += (tasksTxt ? " · " : "") + c.tweetLinks;
+    const st = String(c.status || "pending");
+    const acts = st === "approved"
+      ? '<button class="btn btn-ghost btn-sm" type="button" data-claim-act="removed" data-claim-id="' + esc(c.id) + '">Remove</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-claim-act="unapprove" data-claim-id="' + esc(c.id) + '" data-wt-unapprove="1">Unapprove</button>'
+      : st === "rejected" || st === "removed"
+        ? '<button class="btn btn-ghost btn-sm" type="button" data-claim-act="approved" data-claim-id="' + esc(c.id) + '">Approve</button>'
+        : '<button class="btn btn-sienna btn-sm" type="button" data-claim-act="approved" data-claim-id="' + esc(c.id) + '">Approve</button>' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-claim-act="rejected" data-claim-id="' + esc(c.id) + '">Reject</button>';
+    return '<tr data-claim-row="' + esc(c.id) + '" data-claim-sig="' + esc(mgrClaimSig(c)) + '">' +
+      '<td class="time">' + esc(shortDate(c.timestamp)) + '</td>' +
+      '<td class="wallet" title="' + esc(c.wallet) + '">' + (String(c.chain || "").toLowerCase() === "solana" ? '<span class="tier-pill spot" style="margin-right:6px">SOL</span>' : '<span class="tier-pill" style="margin-right:6px">EVM</span>') + esc(shortAddr(String(c.wallet || ""))) + '</td>' +
+      '<td>' + esc(c.xHandle || "") + '</td>' +
+      '<td>' + esc(c.discordUsername ? "@" + c.discordUsername : "—") + '</td>' +
+      '<td>' + mgrTierCell(c, camp) + '</td>' +
+      '<td><span class="status-pill ' + esc(st) + '">' + esc(statusLabel(c.status)) + '</span></td>' +
+      '<td style="max-width:280px;word-break:break-word">' + esc(tasksTxt) + '</td>' +
+      '<td><div class="row-actions">' + acts + '</div></td>' +
+    '</tr>';
+  }
+  function mgrClaimsSubText(camp, claims) {
+    return "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " entry" : " entries") + " + pinned owner";
+  }
+  function mgrUpdateClaimsHeader() {
+    const camp = mgrState.adminCampaign || {};
+    const sub = document.getElementById("mgrAdminSub");
+    if (sub) sub.textContent = mgrClaimsSubText(camp, mgrState.adminClaims || []);
+  }
+  function mgrBuildClaimsTable(camp, claims) {
+    return '<div class="table-wrap mgr-claims" data-camp-id="' + esc(camp.id) + '" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
+      adminOwnerRowHtml() +
+      (claims.length ? '' : '<tr data-empty-row="1"><td colspan="8" style="color:var(--muted);font-size:11.5px">No participant claims yet. Share the public link <span class="mono">' + esc(location.origin + "/c/" + camp.slug) + '</span> to start collecting claims.</td></tr>') +
+      claims.map((c) => mgrClaimRowHtml(c, camp)).join("") +
+      '</tbody></table></div>';
+  }
   function renderAdminClaims() {
     const camp = mgrState.adminCampaign;
     const claims = mgrState.adminClaims || [];
-    const sub = document.getElementById("mgrAdminSub");
-    if (sub) sub.textContent = "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " entry" : " entries") + " + pinned owner";
+    mgrUpdateClaimsHeader();
     const wrap = document.getElementById("mgrAdminTable");
-    wrap.innerHTML = '<div class="table-wrap mgr-claims" data-camp-id="' + esc(camp.id) + '" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
-      adminOwnerRowHtml() +
-      (claims.length ? '' : '<tr><td colspan="8" style="color:var(--muted);font-size:11.5px">No participant claims yet. Share the public link <span class="mono">' + esc(location.origin + "/c/" + camp.slug) + '</span> to start collecting claims.</td></tr>') +
-      claims.map((c) => {
-        let tasksTxt = "";
-        try {
-          const arr = typeof c.tasksJson === "string" ? JSON.parse(c.tasksJson || "[]") : (c.tasksJson || []);
-          tasksTxt = arr.filter((t) => t && t.done).map((t) => t.type === "tag" ? ("tag: " + (t.taggedHandles || "")) : t.type).join(", ");
-        } catch (e) { tasksTxt = ""; }
-        if (c.tweetLinks) tasksTxt += (tasksTxt ? " · " : "") + c.tweetLinks;
-        const acts = c.status === "approved"
-          ? '<button class="btn btn-ghost btn-sm" type="button" data-claim-act="removed" data-claim-id="' + esc(c.id) + '">Remove</button>'
-          : c.status === "rejected" || c.status === "removed"
-            ? '<button class="btn btn-ghost btn-sm" type="button" data-claim-act="approved" data-claim-id="' + esc(c.id) + '">Approve</button>'
-            : '<button class="btn btn-sienna btn-sm" type="button" data-claim-act="approved" data-claim-id="' + esc(c.id) + '">Approve</button>' +
-              '<button class="btn btn-ghost btn-sm" type="button" data-claim-act="rejected" data-claim-id="' + esc(c.id) + '">Reject</button>';
-        return '<tr>' +
-          '<td class="time">' + esc(shortDate(c.timestamp)) + '</td>' +
-          '<td class="wallet" title="' + esc(c.wallet) + '">' + (String(c.chain || "").toLowerCase() === "solana" ? '<span class="tier-pill spot" style="margin-right:6px">SOL</span>' : '<span class="tier-pill" style="margin-right:6px">EVM</span>') + esc(shortAddr(String(c.wallet || ""))) + '</td>' +
-          '<td>' + esc(c.xHandle || "") + '</td>' +
-          '<td>' + esc(c.discordUsername ? "@" + c.discordUsername : "—") + '</td>' +
-          '<td>' + mgrTierCell(c, camp) + '</td>' +
-          '<td><span class="status-pill ' + esc(String(c.status || "pending")) + '">' + esc(statusLabel(c.status)) + '</span></td>' +
-          '<td style="max-width:280px;word-break:break-word">' + esc(tasksTxt) + '</td>' +
-          '<td><div class="row-actions">' + acts + '</div></td>' +
-        '</tr>';
-      }).join("") + '</tbody></table></div>';
-    wrap.querySelectorAll("[data-claim-act]").forEach((b) => b.addEventListener("click", async () => {
-      const id = b.dataset.claimId, status = b.dataset.claimAct;
-      // Approving an unassigned claim: let the manager choose GTD or FCFS first.
-      const cl = claims.find((x) => String(x.id) === String(id));
-      if (status === "approved" && cl && String(cl.tier || "").toLowerCase() === "spot" && (Number(camp.gtdCount) > 0 || Number(camp.fcfsCount) > 0)) {
-        openTierModal({
-          title: "Pick the spot type",
-          sub: "Approve " + (cl.xHandle || shortAddr(cl.wallet)) + " as GTD or FCFS.",
-          onPick: async (tier) => {
-            try {
-              const r = await mgrApi({ action: "updateCampaignClaim", campaignId: camp.id, claimId: id, status: "approved", tier: tier });
-              if (r && r.ok) { mgrMsg("mgrAdminMsg", "Claim approved as " + String(tier).toUpperCase() + ".", "ok"); await loadAdminClaims(); }
-              else mgrMsg("mgrAdminMsg", (r && r.error) || "Couldn’t update the claim.");
-            } catch (e) { mgrMsg("mgrAdminMsg", (e && e.message) || "Couldn’t update the claim."); }
-          }
-        });
+    if (!wrap) return;
+    wrap.innerHTML = mgrBuildClaimsTable(camp, claims);
+  }
+  function mgrPatchClaimRow(id) {
+    const camp = mgrState.adminCampaign;
+    const wrap = document.getElementById("mgrAdminTable");
+    if (!camp || !wrap) return;
+    const claims = mgrState.adminClaims || [];
+    const c = claims.find((x) => String(x.id) === String(id));
+    if (!c) return;
+    const rows = wrap.querySelectorAll("tr[data-claim-row]");
+    let tr = null;
+    for (let i = 0; i < rows.length; i++) { if (rows[i].getAttribute("data-claim-row") === String(id)) { tr = rows[i]; break; } }
+    if (!tr) { renderAdminClaims(); return; }
+    const tmp = document.createElement("tbody");
+    tmp.innerHTML = mgrClaimRowHtml(c, camp);
+    const newTr = tmp.firstElementChild;
+    if (newTr) tr.replaceWith(newTr);
+    mgrUpdateClaimsHeader();
+  }
+  /* Patch only rows that changed since the last render (keeps scroll, focus and
+     any open menus; used after raffle / re-pick / refresh). */
+  function mgrPatchAllRows() {
+    const camp = mgrState.adminCampaign;
+    const wrap = document.getElementById("mgrAdminTable");
+    if (!camp || !wrap) return;
+    const table = wrap.querySelector(".mgr-claims");
+    if (!table) { renderAdminClaims(); return; }
+    const claims = mgrState.adminClaims || [];
+    const tbody = table.querySelector("tbody");
+    if (!tbody) { renderAdminClaims(); return; }
+    const existing = {};
+    tbody.querySelectorAll("tr[data-claim-row]").forEach((tr) => { existing[tr.getAttribute("data-claim-row")] = tr; });
+    const freshIds = {};
+    claims.forEach((c) => { freshIds[String(c.id)] = true; });
+    // Remove rows that are gone.
+    Object.keys(existing).forEach((id) => { if (!freshIds[id]) existing[id].remove(); });
+    // Add or patch rows, preserving order.
+    const ownerTr = tbody.querySelector("tr.owner-row");
+    const emptyTr = tbody.querySelector("tr[data-empty-row]");
+    if (claims.length && emptyTr) emptyTr.remove();
+    claims.forEach((c, idx) => {
+      const id = String(c.id);
+      let tr = existing[id];
+      if (!tr) {
+        const tmp = document.createElement("tbody");
+        tmp.innerHTML = mgrClaimRowHtml(c, camp);
+        const newTr = tmp.firstElementChild;
+        if (!newTr) return;
+        let placed = false;
+        for (let j = idx + 1; j < claims.length; j++) {
+          const nextTr = existing[String(claims[j].id)];
+          if (nextTr && nextTr.parentNode === tbody) { tbody.insertBefore(newTr, nextTr); placed = true; break; }
+        }
+        if (!placed) tbody.appendChild(newTr);
         return;
       }
-      b.disabled = true;
-      try {
-        const r = await mgrApi({ action: "updateCampaignClaim", campaignId: camp.id, claimId: id, status: status });
-        if (r && r.ok) { mgrMsg("mgrAdminMsg", "Claim marked " + status + ".", "ok"); await loadAdminClaims(); }
-        else mgrMsg("mgrAdminMsg", (r && r.error) || "Couldn’t update the claim.");
-      } catch (e) { mgrMsg("mgrAdminMsg", (e && e.message) || "Couldn’t update the claim."); }
-      finally { b.disabled = false; }
-    }));
-    wrap.querySelectorAll("[data-mgr-tier]").forEach((b) => b.addEventListener("click", () => {
-      const claimId = b.dataset.claimId, curStatus = b.dataset.claimStatus || "pending";
+      if (tr.getAttribute("data-claim-sig") === mgrClaimSig(c)) return;
+      const tmp = document.createElement("tbody");
+      tmp.innerHTML = mgrClaimRowHtml(c, camp);
+      const newTr = tmp.firstElementChild;
+      if (newTr) tr.replaceWith(newTr);
+    });
+    if (!claims.length && !tbody.querySelector("tr[data-empty-row]")) renderAdminClaims();
+    void ownerTr;
+    mgrUpdateClaimsHeader();
+  }
+  async function mgrApplyClaim(id, status, tier) {
+    const camp = mgrState.adminCampaign;
+    const claims = mgrState.adminClaims || [];
+    const cl = claims.find((x) => String(x.id) === String(id));
+    if (!cl) return;
+    const prev = { status: cl.status, tier: cl.tier, tierChosen: cl.tierChosen };
+    cl.status = status;
+    if (tier) { cl.tier = tier; cl.tierChosen = "1"; }
+    mgrPatchClaimRow(id);
+    try {
+      const payload = { action: "updateCampaignClaim", campaignId: camp.id, claimId: id, status: status };
+      if (tier) payload.tier = tier;
+      const r = await mgrApi(payload);
+      if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t update the claim.");
+      if (r.claim) Object.assign(cl, r.claim);
+      mgrMsg("mgrAdminMsg", status === "approved"
+        ? ("Claim approved" + (tier || cl.tier ? " as " + String(tier || cl.tier).toUpperCase() : "") + ".")
+        : status === "unapprove" ? "Winner unapproved and returned to the pool." : ("Claim marked " + status + "."), "ok");
+      mgrPatchClaimRow(id);
+    } catch (err) {
+      cl.status = prev.status; cl.tier = prev.tier; cl.tierChosen = prev.tierChosen;
+      mgrPatchClaimRow(id);
+      mgrMsg("mgrAdminMsg", (err && err.message) || "Couldn’t update the claim.");
+    }
+  }
+  async function onMgrAdminClick(e) {
+    const tierBtn = e.target && e.target.closest ? e.target.closest("[data-mgr-tier]") : null;
+    if (tierBtn) {
+      const claimId = tierBtn.dataset.claimId, curStatus = tierBtn.dataset.claimStatus || "pending";
       openTierModal({
         title: "Pick the spot type",
         sub: "Mark this claim as GTD or FCFS.",
         onPick: async (tier) => {
-          b.disabled = true;
-          try {
-            const r = await mgrApi({ action: "updateCampaignClaim", campaignId: camp.id, claimId: claimId, status: curStatus, tier: tier });
-            if (r && r.ok) { mgrMsg("mgrAdminMsg", "Marked " + tier.toUpperCase() + ".", "ok"); await loadAdminClaims(); }
-            else mgrMsg("mgrAdminMsg", (r && r.error) || "Couldn’t update the tier.");
-          } catch (e) { mgrMsg("mgrAdminMsg", (e && e.message) || "Couldn’t update the tier."); }
-          finally { b.disabled = false; }
+          const cl = (mgrState.adminClaims || []).find((x) => String(x.id) === String(claimId));
+          await mgrApplyClaim(claimId, cl ? (cl.status || curStatus) : curStatus, tier);
         }
       });
-    }));
+      return;
+    }
+    const b = e.target && e.target.closest ? e.target.closest("[data-claim-act]") : null;
+    if (!b) return;
+    const id = b.dataset.claimId, status = b.dataset.claimAct;
+    const camp = mgrState.adminCampaign;
+    const claims = mgrState.adminClaims || [];
+    const cl = claims.find((x) => String(x.id) === String(id));
+    if (!cl) return;
+    if (status === "approved" && String(cl.tier || "").toLowerCase() === "spot" && (Number(camp.gtdCount) > 0 || Number(camp.fcfsCount) > 0)) {
+      openTierModal({
+        title: "Pick the spot type",
+        sub: "Approve " + (cl.xHandle || shortAddr(cl.wallet)) + " as GTD or FCFS.",
+        onPick: async (tier) => { await mgrApplyClaim(id, "approved", tier); }
+      });
+      return;
+    }
+    if (status === "unapprove") {
+      if (b.disabled) return;
+      b.disabled = true;
+      try {
+        const r = await mgrApi({ action: "managerUnapproveClaim", campaignId: camp.id, claimId: id });
+        if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t unapprove.");
+        cl.status = "pending"; cl.tier = "spot"; cl.tierChosen = "";
+        mgrPatchClaimRow(id);
+        mgrMsg("mgrAdminMsg", "Winner unapproved and returned to the pool.", "ok");
+      } catch (err) {
+        mgrMsg("mgrAdminMsg", (err && err.message) || "Couldn’t unapprove.");
+        b.disabled = false;
+      }
+      return;
+    }
+    if (b.disabled) return;
+    b.disabled = true;
+    await mgrApplyClaim(id, status, null);
   }
+  async function loadAdminClaims(opts) {
+    opts = opts || {};
+    const camp = mgrState.adminCampaign;
+    if (!camp) return;
+    if (!opts.soft) mgrMsg("mgrAdminMsg", "");
+    try {
+      const r = await mgrApi({ action: "listCampaignClaims", campaignId: camp.id });
+      if (!r || !r.ok) {
+        mgrMsg("mgrAdminMsg", (r && r.error) || "Couldn’t load claims.");
+        return;
+      }
+      if (r.campaign) mgrState.adminCampaign = Object.assign({}, camp, r.campaign);
+      mgrState.adminClaims = r.claims || [];
+      if (opts.soft) mgrPatchAllRows(); else renderAdminClaims();
+    } catch (e) {
+      mgrMsg("mgrAdminMsg", (e && e.message) || "Couldn’t load claims.");
+    }
+  }
+  try { window.__mgrClaimsSoftRefresh = function () { return loadAdminClaims({ soft: true }); }; } catch (e) {}
   function csvCell(v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
   function exportClaimsCsv() {
     const camp = mgrState.adminCampaign || {};
@@ -10263,8 +10459,8 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   }
   window.addEventListener("focus", render);
   window.addEventListener("storage", render);
-  setInterval(render, 15000);
-  setInterval(loadAnnouncementsForTicker, 60000);
+  setInterval(function () { if (!document.hidden) render(); }, 15000);
+  setInterval(function () { if (!document.hidden) loadAnnouncementsForTicker(); }, 60000);
 })();
 
 
@@ -11314,10 +11510,10 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   var t = null;
   var mo = new MutationObserver(function () {
     if (busy || t) return;
-    t = setTimeout(function () { t = null; run(); }, 120);
+    t = setTimeout(function () { t = null; run(); }, 160);
   });
   try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-  document.addEventListener("click", function () { setTimeout(run, 40); }, true);
+  document.addEventListener("click", function () { setTimeout(run, 60); }, true);
   setTimeout(run, 300);
 })();
 
@@ -11417,7 +11613,10 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
           var n = Math.max(1, parseInt(cnt, 10) || 1);
           if (!campId()) { notify("Open a campaign's claims first.", "err"); return; }
           var rr = await api({ action: "managerRepickWinners", campaignId: campId(), tier: tier, count: n });
-          if (rr && rr.ok) { notify("Picked " + rr.pickedCount + " " + tier.toUpperCase() + " winner(s)" + (rr.released ? " (released " + rr.released + " previous)" : "") + ".", "ok"); setTimeout(function () { location.reload(); }, 900); }
+          if (rr && rr.ok) {
+            notify("Picked " + rr.pickedCount + " " + tier.toUpperCase() + " winner(s)" + (rr.released ? " (released " + rr.released + " previous)" : "") + ".", "ok");
+            if (window.__mgrClaimsSoftRefresh) { try { await window.__mgrClaimsSoftRefresh(); } catch (e) {} }
+          }
           else notify((rr && rr.error) || "Couldn't re-pick winners.", "err");
           return;
         }
@@ -11450,21 +11649,27 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       var actBtn = tr.querySelector("[data-claim-act]");
       if (!actBtn) return;
       tr.setAttribute("data-wt-done", "1");
+      // Native Unapprove buttons are rendered by the claims table now.
+      if (tr.querySelector("[data-wt-unapprove]")) return;
       var btn = document.createElement("button");
       btn.type = "button"; btn.className = "btn btn-ghost btn-sm"; btn.textContent = "Unapprove"; btn.style.marginLeft = "6px";
+      btn.setAttribute("data-wt-unapprove", "1");
       btn.addEventListener("click", async function () {
         var id = actBtn.dataset.claimId;
         if (!id) return;
         btn.disabled = true; btn.textContent = "…";
         var r = await api({ action: "managerUnapproveClaim", campaignId: campId(), claimId: id });
-        if (r && r.ok) { notify("Winner unapproved and returned to the pool.", "ok"); setTimeout(function () { location.reload(); }, 800); }
+        if (r && r.ok) {
+          notify("Winner unapproved and returned to the pool.", "ok");
+          if (window.__mgrClaimsSoftRefresh) { try { await window.__mgrClaimsSoftRefresh(); } catch (e) {} }
+        }
         else { notify((r && r.error) || "Couldn't unapprove.", "err"); btn.disabled = false; btn.textContent = "Unapprove"; }
       });
       actBtn.parentNode.appendChild(btn);
     });
   }
   var tmr = null;
-  var mo = new MutationObserver(function () { if (tmr) return; tmr = setTimeout(function () { tmr = null; enhance(); }, 150); });
+  var mo = new MutationObserver(function () { if (tmr) return; tmr = setTimeout(function () { tmr = null; enhance(); }, 180); });
   try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-  document.addEventListener("click", function () { setTimeout(enhance, 200); }, true);
+  document.addEventListener("click", function () { if (tmr) return; tmr = setTimeout(function () { tmr = null; enhance(); }, 200); }, true);
 })();
