@@ -6163,6 +6163,11 @@ $$("[data-scroll]").forEach((a) => {
     try {
       const saveRes = await backendAction({ action: "saveSettings", token: adminToken(), settings: s }, 60000);
       if (saveRes && saveRes.ok === false) throw new Error(saveRes.error || "Save rejected by the backend.");
+      if (saveRes && saveRes.push) {
+        if (saveRes.push.ok && (saveRes.push.total || 0) > 0) adMsg("Saved. Notification sent to " + (saveRes.push.sent || 0) + " of " + (saveRes.push.total || 0) + " device" + ((saveRes.push.total || 0) === 1 ? "" : "s") + ".", "ok");
+        else if (saveRes.push.ok) adMsg("Saved. No push subscribers yet — visitors must tap the 🔔 bell to enable notifications.", "warn");
+        else adMsg("Saved, but push failed: " + (saveRes.push.error || "unknown error"), "warn");
+      }
       await new Promise((r) => setTimeout(r, 350));
       let ok = false;
       try {
@@ -8543,7 +8548,16 @@ $$("[data-scroll]").forEach((a) => {
         let extra = "";
         if (r.discordPost && r.discordPost.ok) extra = " Posted to Discord.";
         else if (r.discordPost && r.discordPost.error) extra = " Discord post failed: " + r.discordPost.error;
-        mgrMsg("mgrMsg", "Campaign saved." + (r.campaign && r.campaign.slug ? " Public link: #c/" + r.campaign.slug : "") + extra, r.discordPost && r.discordPost.error ? "warn" : "ok");
+        let pushTxt = "";
+        let pushWarn = false;
+        if (r.push) {
+          if (r.push.ok && (r.push.total || 0) > 0) pushTxt = " Notification sent to " + (r.push.sent || 0) + " of " + (r.push.total || 0) + " device" + ((r.push.total || 0) === 1 ? "" : "s") + ".";
+          else if (r.push.ok) pushTxt = " No push subscribers yet — visitors must tap the 🔔 bell to enable notifications.";
+          else pushTxt = " Push failed: " + (r.push.error || "unknown error");
+          if ((r.push.error && (!r.push.ok || (r.push.sent || 0) < (r.push.total || 0)))) pushWarn = true;
+          if (r.push.ok && (r.push.total || 0) > 0 && (r.push.sent || 0) === 0) pushWarn = true;
+        }
+        mgrMsg("mgrMsg", "Campaign saved." + (r.campaign && r.campaign.slug ? " Public link: #c/" + r.campaign.slug : "") + extra + pushTxt, (r.discordPost && r.discordPost.error) || pushWarn ? "warn" : "ok");
       } else {
         mgrMsg("cbMsg", (r && r.error) || "Couldn’t save the campaign.");
       }
@@ -11040,7 +11054,10 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       var payload = { action: "adminSaveAnnouncement", id: editingId || "", announcement: { title: title, content: content, status: status } };
       var r = await adminApi(payload);
       if (!r || !r.ok) { adAnnMsg((r && r.error) || "Couldn’t save the announcement.", "err"); return; }
-      var msg = r.push && r.push.ok ? ("Saved and published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : (status === "published" ? "Saved and published." : "Saved as draft.");
+      var msg;
+      if (r.push && r.push.ok) msg = (r.push.total || 0) > 0 ? ("Saved and published — notification sent to " + (r.push.sent || 0) + " of " + (r.push.total || 0) + " device" + ((r.push.total || 0) === 1 ? "" : "s") + ".") : "Saved and published. No push subscribers yet — visitors must tap the 🔔 bell to enable notifications.";
+      else if (r.push && r.push.error) msg = "Saved and published, but push failed: " + r.push.error;
+      else msg = (status === "published" ? "Saved and published." : "Saved as draft.");
       adAnnReset();
       adAnnMsg(msg, "ok");
       await adAnnLoad();
@@ -11069,7 +11086,13 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       pub.disabled = true; pub.textContent = "Publishing…";
       try {
         var r = await adminApi({ action: "adminSaveAnnouncement", id: a2.id, announcement: { title: a2.title, content: a2.content, status: "published" } });
-        if (r && r.ok) adAnnMsg(r.push && r.push.ok ? ("Published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : "Published.", "ok");
+        if (r && r.ok) {
+          var pubMsg;
+          if (r.push && r.push.ok) pubMsg = (r.push.total || 0) > 0 ? ("Published — notification sent to " + (r.push.sent || 0) + " of " + (r.push.total || 0) + " device" + ((r.push.total || 0) === 1 ? "" : "s") + ".") : "Published. No push subscribers yet — visitors must tap the 🔔 bell to enable notifications.";
+          else if (r.push && r.push.error) pubMsg = "Published, but push failed: " + r.push.error;
+          else pubMsg = "Published.";
+          adAnnMsg(pubMsg, r.push && r.push.error ? "warn" : "ok");
+        }
         else adAnnMsg((r && r.error) || "Couldn’t publish.", "err");
         await adAnnLoad();
       } catch (err) { adAnnMsg((err && err.message) || "Couldn’t publish.", "err"); }
@@ -11160,7 +11183,10 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     try {
       var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready — reload and try again." }); })({ action: "adminSaveAnnouncement", id: editingId || "", announcement: { title: title, content: content, status: status } });
       if (!r || !r.ok) { msg((r && r.error) || "Couldn’t save the announcement.", "err"); return; }
-      var text = r.push && r.push.ok ? ("Saved and published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : (status === "published" ? "Saved and published." : "Saved as draft.");
+      var text;
+      if (r.push && r.push.ok) text = (r.push.total || 0) > 0 ? ("Saved and published — notification sent to " + (r.push.sent || 0) + " of " + (r.push.total || 0) + " device" + ((r.push.total || 0) === 1 ? "" : "s") + ".") : "Saved and published. No push subscribers yet — visitors must tap the 🔔 bell to enable notifications.";
+      else if (r.push && r.push.error) text = "Saved and published, but push failed: " + r.push.error;
+      else text = (status === "published" ? "Saved and published." : "Saved as draft.");
       reset();
       msg(text, "ok");
       await load();
@@ -11271,28 +11297,38 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   window.__adCampLoad = load;
 })();
 
-/* OpenSea welcome popup — once per visitor (per day), auto-dismisses, closable */
+/* OpenSea welcome popup — shown to every new visitor (once per browser session,
+   and again after 12h if dismissed). Skipped for users who already dismissed it
+   in this session. Safe if localStorage is blocked (private mode). */
 (function () {
   var pop = document.getElementById("osPop");
   if (!pop) return;
-  var KEY = "belief_os_seen";
-  try {
-    var seen = localStorage.getItem(KEY);
-    if (seen && (Date.now() - Number(seen)) < 12 * 3600 * 1000) return;
-  } catch (e) {}
+  var KEY = "belief_os_seen_v2";
+  var SESSION_KEY = "belief_os_seen_session";
+  function readLS(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function writeLS(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function readSS(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function writeSS(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+  if (readSS(SESSION_KEY) === "1") return;
+  var seen = readLS(KEY);
+  if (seen && (Date.now() - Number(seen)) < 12 * 3600 * 1000) return;
   var url = (typeof CONFIG !== "undefined" && CONFIG.openseaUrl) || "https://opensea.io/collection/belief-faith-identity";
   var buy = document.getElementById("osPopBuy"); if (buy) buy.href = url;
   var timer = null;
+  var shown = false;
   function hide() {
+    if (!shown) return;
     pop.classList.remove("on");
     if (timer) { clearTimeout(timer); timer = null; }
     setTimeout(function () { pop.hidden = true; }, 260);
-    try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+    writeLS(KEY, String(Date.now()));
+    writeSS(SESSION_KEY, "1");
   }
   function show() {
+    shown = true;
     pop.hidden = false;
     requestAnimationFrame(function () { requestAnimationFrame(function () { pop.classList.add("on"); }); });
-    timer = setTimeout(hide, 9000);
+    timer = setTimeout(hide, 12000);
   }
   document.addEventListener("click", function (e) {
     var t = e.target;
@@ -11301,7 +11337,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     if (t.id === "osPopBuy") setTimeout(hide, 300);
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && pop.classList.contains("on")) hide(); });
-  setTimeout(show, 1400);
+  setTimeout(show, 900);
 })();
 
 /* Manager: post campaign to X */
