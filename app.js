@@ -10576,7 +10576,9 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     var send = t.closest("[data-ann-reply-send]");
     if (!send) return;
     var rid = send.dataset.annReplySend;
-    var f = document.querySelector('[data-ann-reply-form="' + rid.replace(/"/g, '') + '"]');
+    // Use the form the button sits in (the same announcement can be shown on the
+    // home feed and on the Announcements page at once).
+    var f = send.closest("[data-ann-reply-form]") || document.querySelector('[data-ann-reply-form="' + rid.replace(/"/g, '') + '"]');
     if (!f) return;
     var nameEl = f.querySelector("[data-ann-reply-name]");
     var textEl = f.querySelector("[data-ann-reply-text]");
@@ -10588,6 +10590,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t post your reply.");
       for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(rid)) { annList[i] = r.announcement; break; }
       annMsg("");
+      try { if (document.getElementById("homeAnnList")) renderHomeNews(); } catch (eR) {}
       renderAnnouncements("");
     } catch (err) {
       annMsg((err && err.message) || "Couldn’t post your reply.");
@@ -11126,17 +11129,17 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
 /* Wallet type (EVM / Solana) chosen by the manager — always visible in the builder
    and enforced on the campaign page even when no NFT hold is required. */
 (function () {
+  var busy = false;
   function fixChainField() {
     var sel = document.getElementById("cbReqChain");
     if (!sel) return;
     var f = sel.closest(".field");
-    if (f) {
-      f.hidden = false;
-      f.style.display = "";
-      f.classList.remove("cbEvmOnly");
+    if (!f) return;
+    if (f.hidden || f.style.display === "none" || f.classList.contains("cbEvmOnly")) {
+      f.hidden = false; f.style.display = ""; f.classList.remove("cbEvmOnly");
     }
-    var lab = f && f.querySelector("label");
-    if (lab) lab.textContent = "Wallet type accepted (EVM or Solana)";
+    var lab = f.querySelector("label");
+    if (lab && lab.textContent !== "Wallet type accepted (EVM or Solana)") lab.textContent = "Wallet type accepted (EVM or Solana)";
   }
   function fixCampaignBtn() {
     try {
@@ -11146,14 +11149,25 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       var min = Number(camp.reqMin) || 0, pts = Number(camp.reqPoints) || 0;
       var sol = String(camp.reqChain || "evm").toLowerCase() === "solana";
       var inp = document.getElementById("cpWallet") || document.getElementById("cpWalletInput");
-      if (inp) inp.placeholder = sol ? "Solana wallet address (e.g. 7xKX…)" : "EVM wallet address (0x…)";
+      var ph = sol ? "Solana wallet address (e.g. 7xKX…)" : "EVM wallet address (0x…)";
+      if (inp && inp.placeholder !== ph) inp.placeholder = ph;
       if (min === 0 && pts === 0) {
-        btn.textContent = "Join raffle";
+        var want = "Join raffle";
+        if (btn.textContent !== want) btn.textContent = want;
       }
     } catch (e) {}
   }
-  var mo = new MutationObserver(function () { fixChainField(); fixCampaignBtn(); });
+  function run() {
+    if (busy) return;
+    busy = true;
+    try { fixChainField(); fixCampaignBtn(); } finally { busy = false; }
+  }
+  var t = null;
+  var mo = new MutationObserver(function () {
+    if (busy || t) return;
+    t = setTimeout(function () { t = null; run(); }, 120);
+  });
   try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-  document.addEventListener("click", function () { setTimeout(fixChainField, 30); setTimeout(fixCampaignBtn, 60); }, true);
-  setTimeout(fixChainField, 300);
+  document.addEventListener("click", function () { setTimeout(run, 40); }, true);
+  setTimeout(run, 300);
 })();
