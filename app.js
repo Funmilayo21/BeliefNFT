@@ -6952,7 +6952,7 @@ $$("[data-scroll]").forEach((a) => {
     const isFlip = inp.classList.contains("scfliplogo");
     const file = fi.files && fi.files[0];
     if (!file) return;
-    readLogoFile(file, isFlip ? 200 : 160, (err, dataUrl) => {
+    readLogoFile(file, isFlip ? 200 : 320, (err, dataUrl) => {
       fi.value = "";
       if (err) { adMsg(err.message, "err"); return; }
       inp.value = dataUrl;

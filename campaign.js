@@ -24,8 +24,11 @@ module.exports = async (req, res) => {
   const name = camp.name || "BELIEF campaign";
   const descRaw = String(camp.description || "").replace(/\s+/g, " ").trim();
   const desc = (descRaw || ("Join the giveaway campaign " + name + " — enter the raffle on BELIEF.")).slice(0, 180);
-  const logo = String(camp.logo || "").trim();
-  const image = /^https?:\/\//i.test(logo) ? logo : (logo ? SITE + "/icon-512.png" : SITE + "/og-image.jpg");
+  // Campaign logo (uploaded image or URL) served as a real image URL for previews.
+  const hasLogo = !!(camp.logo && String(camp.logo).trim());
+  const image = hasLogo
+    ? (SITE + "/api/campaign-image?slug=" + encodeURIComponent(camp.slug || slug))
+    : (SITE + "/og-image.jpg");
   const url = SITE + "/c/" + encodeURIComponent(camp.slug || slug);
   const target = "/#c/" + encodeURIComponent(camp.slug || slug);
   const title = name + " — BELIEF Giveaway";
@@ -48,6 +51,9 @@ module.exports = async (req, res) => {
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${esc(image)}">
+<link rel="icon" href="${esc(image)}">
+<meta property="og:image:alt" content="${esc(name)}">
+<meta name="twitter:image:alt" content="${esc(name)}">
 <link rel="canonical" href="${esc(url)}">
 <script>location.replace(${JSON.stringify(target)});</script>
 </head><body style="font-family:system-ui,sans-serif;padding:24px">
