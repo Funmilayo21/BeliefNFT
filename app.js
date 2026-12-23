@@ -8487,7 +8487,7 @@ $$("[data-scroll]").forEach((a) => {
     const sub = document.getElementById("mgrAdminSub");
     if (sub) sub.textContent = "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " entry" : " entries") + " + pinned owner";
     const wrap = document.getElementById("mgrAdminTable");
-    wrap.innerHTML = '<div class="table-wrap mgr-claims" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
+    wrap.innerHTML = '<div class="table-wrap mgr-claims" data-camp-id="' + esc(camp.id) + '" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
       adminOwnerRowHtml() +
       (claims.length ? '' : '<tr><td colspan="8" style="color:var(--muted);font-size:11.5px">No participant claims yet. Share the public link <span class="mono">' + esc(location.origin + "/c/" + camp.slug) + '</span> to start collecting claims.</td></tr>') +
       claims.map((c) => {
@@ -11215,4 +11215,152 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
   document.addEventListener("click", function () { setTimeout(run, 40); }, true);
   setTimeout(run, 300);
+})();
+
+/* Manager winners tools: copy/download wallets (GTD / FCFS) + unapprove + re-pick */
+(function () {
+  var opts = { user: false, id: false };
+  function api(params) {
+    return (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready." }); })(params);
+  }
+  function notify(msg, kind) {
+    try {
+      if (typeof mgrMsg === "function") { mgrMsg("mgrAdminMsg", msg, kind || "ok"); return; }
+    } catch (e) {}
+    alert(msg);
+  }
+  function extra(c) {
+    var out = [];
+    if (opts.user) out.push(c.discordUsername ? "@" + c.discordUsername : "");
+    if (opts.id) out.push(c.discordId || "");
+    return out;
+  }
+  function toText(list) {
+    return list.map(function (c) {
+      var parts = [c.wallet].concat(extra(c)).filter(function (x) { return x !== ""; });
+      return parts.join(opts.user || opts.id ? "\t" : "\n");
+    }).join("\n");
+  }
+  function toCsv(list) {
+    var head = ["wallet"];
+    if (opts.user) head.push("discord_username");
+    if (opts.id) head.push("discord_id");
+    var lines = [head.join(",")];
+    list.forEach(function (c) {
+      var row = ['"' + String(c.wallet || "").replace(/"/g, '""') + '"'];
+      if (opts.user) row.push('"' + String(c.discordUsername || "").replace(/"/g, '""') + '"');
+      if (opts.id) row.push('"' + String(c.discordId || "").replace(/"/g, '""') + '"');
+      lines.push(row.join(","));
+    });
+    return lines.join("\n");
+  }
+  function download(name, text) {
+    var blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (e) {
+      var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select(); var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e2) {}
+      ta.remove(); return ok;
+    }
+  }
+  function campId() {
+    var t = document.querySelector(".mgr-claims[data-camp-id]");
+    return t ? t.getAttribute("data-camp-id") : "";
+  }
+  async function getWinners() {
+    var id = campId();
+    if (!id) { notify("Open a campaign's claims first.", "err"); return null; }
+    var r = await api({ action: "managerWinnersList", campaignId: id });
+    if (!r || !r.ok) { notify((r && r.error) || "Couldn't load winners.", "err"); return null; }
+    return r;
+  }
+  function buildToolbar() {
+    var wrap = document.createElement("div");
+    wrap.className = "mgr-winners-tools";
+    wrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:10px 12px;border:1px solid rgba(255,255,255,.12);border-radius:12px";
+    wrap.innerHTML =
+      '<span style="font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.7">Winners</span>' +
+      '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px"><input type="checkbox" data-wt-user style="width:13px;height:13px;accent-color:#c8ff00"> Discord username</label>' +
+      '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px"><input type="checkbox" data-wt-id style="width:13px;height:13px;accent-color:#c8ff00"> Discord ID</label>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-wt="copy-gtd">Copy GTD wallets</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-wt="copy-fcfs">Copy FCFS wallets</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-wt="csv-gtd">Download GTD CSV</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-wt="csv-fcfs">Download FCFS CSV</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-wt="repick-gtd">Re-pick GTD</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-wt="repick-fcfs">Re-pick FCFS</button>';
+    wrap.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.matches("[data-wt-user]")) opts.user = t.checked;
+      if (t.matches("[data-wt-id]")) opts.id = t.checked;
+    });
+    wrap.addEventListener("click", async function (e) {
+      var b = e.target.closest("[data-wt]");
+      if (!b) return;
+      var act = b.getAttribute("data-wt");
+      b.disabled = true;
+      try {
+        if (act.indexOf("repick-") === 0) {
+          var tier = act === "repick-gtd" ? "gtd" : "fcfs";
+          var cnt = window.prompt("How many " + tier.toUpperCase() + " winners to pick? (current " + tier.toUpperCase() + " winners will be released back to the pool)", "1");
+          if (cnt === null) return;
+          var n = Math.max(1, parseInt(cnt, 10) || 1);
+          if (!campId()) { notify("Open a campaign's claims first.", "err"); return; }
+          var rr = await api({ action: "managerRepickWinners", campaignId: campId(), tier: tier, count: n });
+          if (rr && rr.ok) { notify("Picked " + rr.pickedCount + " " + tier.toUpperCase() + " winner(s)" + (rr.released ? " (released " + rr.released + " previous)" : "") + ".", "ok"); setTimeout(function () { location.reload(); }, 900); }
+          else notify((rr && rr.error) || "Couldn't re-pick winners.", "err");
+          return;
+        }
+        var w = await getWinners();
+        if (!w) return;
+        var list = act.indexOf("gtd") >= 0 ? w.gtd : w.fcfs;
+        if (!list.length) { notify("No approved " + (act.indexOf("gtd") >= 0 ? "GTD" : "FCFS") + " winners yet.", "err"); return; }
+        if (act.indexOf("csv-") === 0) {
+          download("belief-" + (act.indexOf("gtd") >= 0 ? "gtd" : "fcfs") + "-winners.csv", toCsv(list));
+          notify("CSV downloaded (" + list.length + " wallets).", "ok");
+        } else {
+          var ok = await copyText(toText(list));
+          notify(ok ? ("Copied " + list.length + " " + (act.indexOf("gtd") >= 0 ? "GTD" : "FCFS") + " wallet" + (list.length === 1 ? "" : "s") + ".") : "Couldn't copy.", ok ? "ok" : "err");
+        }
+      } catch (err) { notify((err && err.message) || "Something went wrong.", "err"); }
+      finally { b.disabled = false; }
+    });
+    return wrap;
+  }
+  function enhance() {
+    var table = document.querySelector(".mgr-claims[data-camp-id]");
+    if (table && !table.previousElementSibling?.classList?.contains("mgr-winners-tools")) {
+      table.parentNode.insertBefore(buildToolbar(), table);
+    }
+    // Add "Unapprove" buttons to approved rows.
+    document.querySelectorAll(".mgr-claims tr").forEach(function (tr) {
+      if (tr.getAttribute("data-wt-done")) return;
+      var txt = tr.textContent || "";
+      if (!/approved/i.test(txt)) return;
+      var actBtn = tr.querySelector("[data-claim-act]");
+      if (!actBtn) return;
+      tr.setAttribute("data-wt-done", "1");
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "btn btn-ghost btn-sm"; btn.textContent = "Unapprove"; btn.style.marginLeft = "6px";
+      btn.addEventListener("click", async function () {
+        var id = actBtn.dataset.claimId;
+        if (!id) return;
+        btn.disabled = true; btn.textContent = "…";
+        var r = await api({ action: "managerUnapproveClaim", campaignId: campId(), claimId: id });
+        if (r && r.ok) { notify("Winner unapproved and returned to the pool.", "ok"); setTimeout(function () { location.reload(); }, 800); }
+        else { notify((r && r.error) || "Couldn't unapprove.", "err"); btn.disabled = false; btn.textContent = "Unapprove"; }
+      });
+      actBtn.parentNode.appendChild(btn);
+    });
+  }
+  var tmr = null;
+  var mo = new MutationObserver(function () { if (tmr) return; tmr = setTimeout(function () { tmr = null; enhance(); }, 150); });
+  try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  document.addEventListener("click", function () { setTimeout(enhance, 200); }, true);
 })();
