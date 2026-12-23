@@ -10308,13 +10308,24 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   var EMOJIS = ["\u2764\uFE0F", "\uD83D\uDD25", "\uD83D\uDC4D", "\uD83D\uDE80", "\uD83D\uDE0D", "\uD83D\uDE02"];
   var annList = [];
   var VISITOR_KEY = "belief_visitor_id";
+  var memVisitor = "";
+  function readCookie(name) {
+    try {
+      var m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]+)"));
+      return m ? decodeURIComponent(m[1]) : "";
+    } catch (e) { return ""; }
+  }
   function visitorId() {
     var v = "";
     try { v = localStorage.getItem(VISITOR_KEY) || ""; } catch (e) {}
+    if (!v || v.length < 8) v = readCookie(VISITOR_KEY);
+    if (!v || v.length < 8) v = memVisitor;
     if (!v || v.length < 8) {
       v = "v-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
       try { localStorage.setItem(VISITOR_KEY, v); } catch (e) {}
+      try { document.cookie = VISITOR_KEY + "=" + encodeURIComponent(v) + "; path=/; max-age=" + (400 * 24 * 3600) + "; SameSite=Lax"; } catch (e) {}
     }
+    memVisitor = v;
     return v;
   }
   function fmtDate(v) {
@@ -10343,6 +10354,21 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         '<span>' + em + '</span><span class="cnt">' + c + '</span></button>';
     }).join("") + '</div>';
   }
+  function repliesHtml(a) {
+    var reps = a.replies || [];
+    return '<div class="ann-replies" data-ann-replies="' + esc(a.id) + '">' +
+      (reps.length ? '<div class="ann-reply-list">' + reps.map(function (r) {
+        return '<div class="ann-reply"><span class="ann-reply-who">' + esc(r.name || "Guest") + '</span><span class="ann-reply-text">' + esc(r.text || "") + '</span><span class="ann-reply-time">' + esc(fmtDate(r.createdAt)) + '</span></div>';
+      }).join("") + '</div>' : '') +
+      '<div class="ann-reply-form" data-ann-reply-form="' + esc(a.id) + '">' +
+        '<div class="ann-reply-row">' +
+          '<input class="input ann-reply-name" type="text" maxlength="40" placeholder="Name (optional)" data-ann-reply-name="' + esc(a.id) + '">' +
+          '<input class="input ann-reply-text" type="text" maxlength="500" placeholder="Write a reply…" data-ann-reply-text="' + esc(a.id) + '" enterkeyhint="send">' +
+          '<button type="button" class="btn btn-sienna btn-sm" data-ann-reply-send="' + esc(a.id) + '">Reply</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
   function renderAnnouncements(highlightId) {
     var box = document.getElementById("annList");
     if (!box) return;
@@ -10355,7 +10381,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       return '<article class="ann-card' + (hl ? " hl" : "") + '" id="ann-' + esc(a.id) + '">' +
         '<div class="ann-head"><h2 class="ann-title">' + esc(a.title || "") + '</h2><span class="ann-date">' + esc(fmtDate(a.publishedAt)) + '</span></div>' +
         '<div class="ann-body">' + esc(a.content || "") + '</div>' +
-        reactRow(a) +
+        reactRow(a) + repliesHtml(a) +
       '</article>';
     }).join("");
     if (highlightId) {
@@ -10377,26 +10403,81 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       annMsg((e && e.message) || "Couldn’t load announcements.");
     }
   }
+  var reactBusy = {};
   document.addEventListener("click", async function (e) {
     var btn = e.target && e.target.closest ? e.target.closest("[data-ann-react]") : null;
     if (!btn) return;
     var id = btn.dataset.annId, emoji = btn.dataset.annReact;
-    if (btn.disabled) return;
+    var ann = null;
+    for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(id)) { ann = annList[i]; break; }
+    if (!ann) return;
+    // Instant local update (optimistic): flip the count right away, then confirm with the backend.
+    var prev = JSON.parse(JSON.stringify({ reactions: ann.reactions || {}, myReaction: ann.myReaction || "" }));
+    var counts = ann.reactions || (ann.reactions = {});
+    var mine = ann.myReaction || "";
+    if (mine === emoji) { counts[emoji] = Math.max(0, (counts[emoji] || 0) - 1); ann.myReaction = ""; }
+    else {
+      if (mine && counts[mine]) counts[mine] = Math.max(0, counts[mine] - 1);
+      counts[emoji] = (counts[emoji] || 0) + 1;
+      ann.myReaction = emoji;
+    }
     var wrap = btn.closest("[data-ann-reacts]");
-    if (wrap) wrap.querySelectorAll(".ann-react").forEach(function (b) { b.disabled = true; });
+    if (wrap) wrap.outerHTML = reactRow(ann);
+    if (reactBusy[id]) return; // one request at a time per announcement
+    reactBusy[id] = true;
     try {
       var r = await jsonp({ action: "reactAnnouncement", announcementId: id, emoji: emoji, visitorId: visitorId() });
       if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t save your reaction.");
-      var updated = r.announcement;
-      for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(id)) { annList[i] = updated; break; }
-      if (wrap) wrap.outerHTML = reactRow(updated);
+      var cur = ann;
+      for (var j = 0; j < annList.length; j++) if (String(annList[j].id) === String(id)) { cur = annList[j]; cur.reactions = r.announcement.reactions; cur.myReaction = r.announcement.myReaction; cur.totalReactions = r.announcement.totalReactions; break; }
+      var w2 = document.querySelector('[data-ann-reacts="' + String(id).replace(/"/g, '') + '"]');
+      if (w2) w2.outerHTML = reactRow(cur);
     } catch (err) {
+      // Roll back the optimistic change.
+      ann.reactions = prev.reactions; ann.myReaction = prev.myReaction;
+      var w3 = document.querySelector('[data-ann-reacts="' + String(id).replace(/"/g, '') + '"]');
+      if (w3) w3.outerHTML = reactRow(ann);
       annMsg((err && err.message) || "Couldn’t save your reaction.");
-      if (wrap) wrap.querySelectorAll(".ann-react").forEach(function (b) { b.disabled = false; });
+    } finally { reactBusy[id] = false; }
+  });
+  // Replies
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var send = t.closest("[data-ann-reply-send]");
+    if (!send) return;
+    var rid = send.dataset.annReplySend;
+    var f = document.querySelector('[data-ann-reply-form="' + rid.replace(/"/g, '') + '"]');
+    if (!f) return;
+    var nameEl = f.querySelector("[data-ann-reply-name]");
+    var textEl = f.querySelector("[data-ann-reply-text]");
+    var text = (textEl ? textEl.value : "").trim();
+    if (!text) { annMsg("Write a reply first."); if (textEl) textEl.focus(); return; }
+    send.disabled = true; send.textContent = "Posting…";
+    try {
+      var r = await jsonp({ action: "replyAnnouncement", announcementId: rid, text: text, name: (nameEl ? nameEl.value : "").trim(), visitorId: visitorId() });
+      if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t post your reply.");
+      for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(rid)) { annList[i] = r.announcement; break; }
+      annMsg("");
+      renderAnnouncements("");
+    } catch (err) {
+      annMsg((err && err.message) || "Couldn’t post your reply.");
+      send.disabled = false; send.textContent = "Post reply";
     }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var el = e.target;
+    if (!el || !el.matches || !el.matches("[data-ann-reply-text]")) return;
+    e.preventDefault();
+    var rid = el.getAttribute("data-ann-reply-text");
+    var btn = document.querySelector('[data-ann-reply-send="' + rid.replace(/"/g, '') + '"]');
+    if (btn) btn.click();
   });
   window.__announcementsOnShow = loadAnnouncements;
   window.__annRefresh = loadAnnouncements;
+  // Boot already painted the route before this block ran, so load now if needed.
+  if (typeof currentRoute !== "undefined" && currentRoute === "announcements") loadAnnouncements();
 
   /* ---------- Admin dashboard ---------- */
   var adAnns = [];
