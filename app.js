@@ -1997,6 +1997,18 @@ $$("[data-scroll]").forEach((a) => {
       if (statF) statF.textContent = "—";
       if (statG) statG.textContent = "—";
     }
+    // Current total supply — decreases as NFTs are burned (live from the contract).
+    try {
+      const rawSupply = await ethCallRpc(CONFIG.contract, "0x18160ddd", { timeout: 5000, cacheKey: "totalSupplyLive", ttl: 10000 });
+      if (typeof rawSupply === "string" && rawSupply !== "0x") {
+        const sup = Number(BigInt(rawSupply));
+        const elS = $("#statSupply");
+        if (elS && sup > 0 && sup <= 2222) {
+          elS.textContent = sup.toLocaleString("en-US");
+          elS.removeAttribute("data-count");
+        }
+      }
+    } catch (eSup) { /* keep default 2,222 */ }
     // Total NFTs staked in the staking contract (live from chain).
     try {
       const sa = stakingContractAddr();
