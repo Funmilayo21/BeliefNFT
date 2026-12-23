@@ -7757,7 +7757,16 @@ $$("[data-scroll]").forEach((a) => {
     if (hid) hid.value = ids.join(",");
   }
   function cbCollectMentionIds() {
-    return Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean).join(",");
+    const picked = Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean);
+    if (picked.length) return picked.join(",");
+    // No mention role ticked: tag the roles selected for the campaign (raffle roles).
+    try {
+      const tickets = JSON.parse(cbCollectRoleTickets ? JSON.stringify(cbCollectRoleTickets()) : "[]");
+      const ids = [];
+      (tickets || []).forEach((t) => { const id = String((t && t.role) || ""); if (/^[0-9]{5,25}$/.test(id) && ids.indexOf(id) < 0) ids.push(id); });
+      if (ids.length) return ids.join(",");
+    } catch (e) {}
+    return "";
   }
   function cbApplyDefaultRoleToTasks() {
     const wrap = document.getElementById("cbTaskRows");
