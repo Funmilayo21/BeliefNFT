@@ -7593,6 +7593,7 @@ $$("[data-scroll]").forEach((a) => {
         '<div class="field" style="margin-top:12px"><label>Roles — tick to set tickets (optional)</label><div id="cbDiscordRoleList" class="role-pick"><span class="copy-hint">Pick a server to load roles.</span></div></div>' +
         '<div class="field" style="margin-top:12px"><label>Auto-raffle role tickets</label><div id="cbDiscordRoleTickets" class="copy-hint">Tick roles above to set tickets.</div><div class="copy-hint" style="margin-top:6px">Give a role more tickets to increase its members’ chance in the auto-raffle. Roles without a ticket count use 1 ticket.</div></div>' +
         '<div class="field" style="margin-top:12px"><label>Mention role(s) on every Discord post (optional)</label><div id="cbDiscordMentionList" class="role-pick"><span class="copy-hint">Pick a server to load roles.</span></div><input type="hidden" id="cbDiscordMentionRole" value=""><div class="copy-hint" style="margin-top:6px">Ticked roles are pinged (notified) when this campaign is posted, when winners are posted, and on the 24h reminder.</div></div>' +
+        '<div class="field" style="margin-top:12px"><label for="cbPostTemplate">Post text — edit it your way (optional)</label><textarea class="input" id="cbPostTemplate" rows="6" maxlength="2000" placeholder="Leave empty to use the automatic write-up. Placeholders: {name} {link} {gtd} {fcfs} {description}"></textarea><div class="copy-hint" style="margin-top:6px">This text is used for Discord and X posts. Use {name}, {link}, {gtd}, {fcfs}, {description} and they will be replaced automatically.</div></div>' +
         '<div class="field" style="margin-top:12px"><label>Server invite link (auto-generated)</label><div class="row" style="gap:6px;align-items:center"><input class="input mono" id="cbDiscordInviteOut" type="text" readonly placeholder="Pick a post channel, then press Generate invite link"><button class="btn btn-ghost btn-sm" id="cbDiscordGenInvite" type="button">Generate invite link</button><button class="btn btn-ghost btn-sm" id="cbDiscordCopyInvite" type="button">Copy</button></div><div class="copy-hint" style="margin-top:6px">Creates a permanent invite to the campaign post channel. Paste it into a Discord task’s invite link if you want.</div></div>' +
         '<div class="row" style="margin-top:12px;gap:14px;flex-wrap:wrap">' +
           '<label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink-soft);font-family:var(--mono)"><input type="checkbox" id="cbDiscordAnnounce"' + (c.discordAnnounce === false ? "" : " checked") + '> Auto-post campaign when launched</label>' +
@@ -7603,7 +7604,7 @@ $$("[data-scroll]").forEach((a) => {
           '<button class="btn btn-ghost btn-sm" id="cbDiscordLoadGuilds" type="button">Connect Discord</button>' +
           '<button class="btn btn-dark btn-sm" id="cbDiscordSaveBtn" type="button">Save Discord settings</button>' +
           '<button class="btn btn-ghost btn-sm" id="cbDiscordTestBtn" type="button">Send test message</button>' +
-          (isEdit ? '<button class="btn btn-ghost btn-sm" id="cbDiscordPostBtn" type="button">Post campaign now</button><button class="btn btn-ghost btn-sm" id="cbDiscordWinnersBtn" type="button">Post winners now</button>' : "") +
+          (isEdit ? '<button class="btn btn-ghost btn-sm" id="cbDiscordPostBtn" type="button">Post campaign now</button><label class="cb-x-opt" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-left:8px"><input type="checkbox" id="cbAlsoX" style="width:14px;height:14px;accent-color:#c8ff00"> Also post to X</label><button class="btn btn-ghost btn-sm" id="cbPostXBtn" type="button">Post to X</button><button class="btn btn-ghost btn-sm" id="cbCopyXBtn" type="button">Copy X post</button><button class="btn btn-ghost btn-sm" id="cbResetTplBtn" type="button">Auto write-up</button><button class="btn btn-ghost btn-sm" id="cbDiscordWinnersBtn" type="button">Post winners now</button>' : "") +
         '</div>' +
         '<div class="msg" id="cbDiscordMsg" style="margin-top:8px"></div>' +
         '<div class="copy-hint" id="cbDiscordStatus" style="margin-top:6px"></div>' +
@@ -7888,6 +7889,7 @@ $$("[data-scroll]").forEach((a) => {
       discordWinnersChannelName: wch ? wch.name : "",
       discordRoleTickets: JSON.stringify(cbCollectRoleTickets()),
       discordMentionRoleIds: cbCollectMentionIds(),
+      postTemplate: ((document.getElementById("cbPostTemplate") && document.getElementById("cbPostTemplate").value) || "").trim(),
       discordAnnounce: !!(document.getElementById("cbDiscordAnnounce") && document.getElementById("cbDiscordAnnounce").checked),
       discordWinners: !!(document.getElementById("cbDiscordWinners") && document.getElementById("cbDiscordWinners").checked),
       discordReminder: !!(document.getElementById("cbDiscordReminder") && document.getElementById("cbDiscordReminder").checked)
@@ -7905,6 +7907,8 @@ $$("[data-scroll]").forEach((a) => {
     }
     const savedGuild = c.discordGuildId || "";
     const savedChannel = c.discordChannelId || "";
+    const tplInit = document.getElementById("cbPostTemplate");
+    if (tplInit) tplInit.value = c.postTemplate || "";
     const mrInit = document.getElementById("cbDiscordMentionRole");
     if (mrInit) mrInit.value = c.discordMentionRoleIds || "";
     try { _cbRoleTickets = c.discordRoleTickets ? JSON.parse(c.discordRoleTickets) : []; } catch (e) { _cbRoleTickets = []; }
@@ -8053,7 +8057,22 @@ $$("[data-scroll]").forEach((a) => {
       genInv.disabled = true; genInv.textContent = "Generating…";
       try {
         const r = await mgrApi({ action: "managerDiscordInvite", channelId: chId, campaignId: (mgrState.editing && mgrState.editing.id) || "" });
-        if (r && r.ok && r.url) { if (out) out.value = r.url; cbDiscordMsg("Invite link generated.", "ok"); }
+        if (r && r.ok && r.url) {
+          if (out) out.value = r.url;
+          // Auto-fill the Discord task's invite link (when the campaign has a Discord task with no link yet).
+          var filled = 0;
+          document.querySelectorAll("#cbTaskRows .mgr-task-row").forEach(function (row) {
+            var typeEl = row.querySelector('[data-tf="type"]');
+            var urlEl = row.querySelector('[data-tf="url"]');
+            if (!typeEl || !urlEl) return;
+            if (String(typeEl.value || "").toLowerCase() !== "discord") return;
+            if (String(urlEl.value || "").trim()) return;
+            urlEl.value = r.url;
+            try { urlEl.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) {}
+            filled++;
+          });
+          cbDiscordMsg(filled ? "Invite link generated and added to the Discord task." : "Invite link generated.", "ok");
+        }
         else cbDiscordMsg((r && r.error) || "Couldn’t generate an invite link.", "err");
       } catch (e) { cbDiscordMsg((e && e.message) || "Couldn’t generate an invite link.", "err"); }
       finally { genInv.disabled = false; genInv.textContent = "Generate invite link"; }
@@ -10932,4 +10951,55 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && pop.classList.contains("on")) hide(); });
   setTimeout(show, 1400);
+})();
+
+/* Manager: post campaign to X */
+(function () {
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || t.id !== "cbPostXBtn") return;
+    var camp = (window.__mgrEditingCampaignId && window.__mgrEditingCampaignId()) || "";
+    if (!camp) { try { mgrMsg("cbDiscordMsg", "Open a saved campaign first, then post to X.", "err"); } catch (err) {} return; }
+    t.disabled = true; t.textContent = "Posting…";
+    try {
+      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready." }); })({ action: "managerPostCampaignToX", campaignId: camp });
+      if (r && r.ok) { try { mgrMsg("cbDiscordMsg", "Posted to X: " + (r.url || ""), "ok"); } catch (err) {} }
+      else { try { mgrMsg("cbDiscordMsg", (r && r.error) || "Couldn’t post to X.", "err"); } catch (err) {} }
+    } catch (err) { try { mgrMsg("cbDiscordMsg", (err && err.message) || "Couldn’t post to X.", "err"); } catch (e2) {} }
+    finally { t.disabled = false; t.textContent = "Post to X"; }
+  });
+  // Manual posting: copy the exact write-up to the clipboard (paste into X / Discord).
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || t.id !== "cbCopyXBtn") return;
+    var camp = (window.__mgrEditingCampaignId && window.__mgrEditingCampaignId()) || "";
+    if (!camp) { try { mgrMsg("cbDiscordMsg", "Open a saved campaign first, then copy the post text.", "err"); } catch (err) {} return; }
+    t.disabled = true; t.textContent = "Copying…";
+    try {
+      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready." }); })({ action: "managerCampaignPostText", campaignId: camp });
+      if (r && r.ok && r.text) {
+        try { await navigator.clipboard.writeText(r.text); }
+        catch (err) {
+          var ta = document.createElement("textarea"); ta.value = r.text; ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) {} ta.remove();
+        }
+        try { mgrMsg("cbDiscordMsg", "Post text copied — paste it into X or Discord.", "ok"); } catch (err) {}
+      } else { try { mgrMsg("cbDiscordMsg", (r && r.error) || "Couldn’t build the post text.", "err"); } catch (err) {} }
+    } catch (err) { try { mgrMsg("cbDiscordMsg", (err && err.message) || "Couldn’t build the post text.", "err"); } catch (e3) {} }
+    finally { t.disabled = false; t.textContent = "Copy X post"; }
+  });
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || t.id !== "cbResetTplBtn") return;
+    var ta = document.getElementById("cbPostTemplate");
+    if (ta) ta.value = "";
+    var camp = (window.__mgrEditingCampaignId && window.__mgrEditingCampaignId()) || "";
+    if (!camp) return;
+    t.disabled = true; t.textContent = "Loading…";
+    try {
+      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false }); })({ action: "managerCampaignPostText", campaignId: camp });
+      if (r && r.ok && r.defaultText && ta) { ta.value = r.defaultText; ta.rows = 8; try { mgrMsg("cbDiscordMsg", "Automatic write-up loaded — edit it if you want, then Save campaign.", "ok"); } catch (err) {} }
+    } catch (err) {}
+    finally { t.disabled = false; t.textContent = "Auto write-up"; }
+  });
 })();
