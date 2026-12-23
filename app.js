@@ -8590,17 +8590,15 @@ $$("[data-scroll]").forEach((a) => {
   }
   function cpReq() {
     const c = cp.camp || {};
-    const chainMode = cpCampChain(c);
-    const chain = cp.verifiedChain || cp.chain || (chainMode === "solana" ? "solana" : "evm");
+    const chosen = String(c.reqChain || "evm").toLowerCase() === "solana" ? "solana" : "evm";
+    const chain = cp.verifiedChain || chosen;
     return {
-      contract: (c.reqContract && EVM.test(c.reqContract)) ? c.reqContract : "",
-      solMint: String((c && c.solMint) || "").trim(),
-      chainMode: chainMode,
       chain: chain,
+      chainMode: chosen,
       min: Number(c.reqMin) || 0,
       points: Number(c.reqPoints) || 0,
-      burn: !!c.reqBurn,
-      burnPct: Number(c.reqBurnPct) || 30
+      contract: String(c.reqContract || "").trim(),
+      solMint: String(c.solMint || "").trim()
     };
   }
   function cpReqText(c) {
@@ -11092,4 +11090,70 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       if (typeof window.__openCampaignBySlug === "function") window.__openCampaignBySlug(slug);
     }
   } catch (e) {}
+})();
+
+/* marker-test */
+
+/* Speed layer: cache cheap read-only backend responses briefly (stale-while-fresh) */
+(function () {
+  try {
+    var orig = window.jsonp;
+    if (typeof orig !== "function") return;
+    var TTL = { listPublicCampaigns: 12000, listAnnouncements: 10000, getSettings: 30000, listPublicCampaigns_alt: 0 };
+    window.jsonp = function (params, timeoutMs) {
+      var a = params && params.action;
+      var ttl = TTL[a] || 0;
+      if (!ttl) return orig(params, timeoutMs);
+      var k = "belief_jc_" + a;
+      try {
+        var c = JSON.parse(localStorage.getItem(k) || "null");
+        if (c && c.v && (Date.now() - c.t) < ttl) return Promise.resolve(c.v);
+      } catch (e) {}
+      return orig(params, timeoutMs).then(function (r) {
+        try { if (r && r.ok !== false) localStorage.setItem(k, JSON.stringify({ t: Date.now(), v: r })); } catch (e2) {}
+        return r;
+      });
+    };
+    // Any successful write clears the read caches so fresh data shows next time.
+    window.beliefClearReadCache = function () {
+      try {
+        Object.keys(localStorage).forEach(function (k) { if (k.indexOf("belief_jc_") === 0) localStorage.removeItem(k); });
+      } catch (e) {}
+    };
+  } catch (e) {}
+})();
+
+/* Wallet type (EVM / Solana) chosen by the manager — always visible in the builder
+   and enforced on the campaign page even when no NFT hold is required. */
+(function () {
+  function fixChainField() {
+    var sel = document.getElementById("cbReqChain");
+    if (!sel) return;
+    var f = sel.closest(".field");
+    if (f) {
+      f.hidden = false;
+      f.style.display = "";
+      f.classList.remove("cbEvmOnly");
+    }
+    var lab = f && f.querySelector("label");
+    if (lab) lab.textContent = "Wallet type accepted (EVM or Solana)";
+  }
+  function fixCampaignBtn() {
+    try {
+      var camp = (window.cp && window.cp.camp) || null;
+      var btn = document.getElementById("cpVerifyBtn");
+      if (!camp || !btn) return;
+      var min = Number(camp.reqMin) || 0, pts = Number(camp.reqPoints) || 0;
+      var sol = String(camp.reqChain || "evm").toLowerCase() === "solana";
+      var inp = document.getElementById("cpWallet") || document.getElementById("cpWalletInput");
+      if (inp) inp.placeholder = sol ? "Solana wallet address (e.g. 7xKX…)" : "EVM wallet address (0x…)";
+      if (min === 0 && pts === 0) {
+        btn.textContent = "Join raffle";
+      }
+    } catch (e) {}
+  }
+  var mo = new MutationObserver(function () { fixChainField(); fixCampaignBtn(); });
+  try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  document.addEventListener("click", function () { setTimeout(fixChainField, 30); setTimeout(fixCampaignBtn, 60); }, true);
+  setTimeout(fixChainField, 300);
 })();
