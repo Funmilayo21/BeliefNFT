@@ -8436,6 +8436,22 @@ $$("[data-scroll]").forEach((a) => {
       }).join("") + '</tbody></table></div>';
     wrap.querySelectorAll("[data-claim-act]").forEach((b) => b.addEventListener("click", async () => {
       const id = b.dataset.claimId, status = b.dataset.claimAct;
+      // Approving an unassigned claim: let the manager choose GTD or FCFS first.
+      const cl = claims.find((x) => String(x.id) === String(id));
+      if (status === "approved" && cl && String(cl.tier || "").toLowerCase() === "spot" && (Number(camp.gtdCount) > 0 || Number(camp.fcfsCount) > 0)) {
+        openTierModal({
+          title: "Pick the spot type",
+          sub: "Approve " + (cl.xHandle || shortAddr(cl.wallet)) + " as GTD or FCFS.",
+          onPick: async (tier) => {
+            try {
+              const r = await mgrApi({ action: "updateCampaignClaim", campaignId: camp.id, claimId: id, status: "approved", tier: tier });
+              if (r && r.ok) { mgrMsg("mgrAdminMsg", "Claim approved as " + String(tier).toUpperCase() + ".", "ok"); await loadAdminClaims(); }
+              else mgrMsg("mgrAdminMsg", (r && r.error) || "Couldn’t update the claim.");
+            } catch (e) { mgrMsg("mgrAdminMsg", (e && e.message) || "Couldn’t update the claim."); }
+          }
+        });
+        return;
+      }
       b.disabled = true;
       try {
         const r = await mgrApi({ action: "updateCampaignClaim", campaignId: camp.id, claimId: id, status: status });
@@ -8546,7 +8562,7 @@ $$("[data-scroll]").forEach((a) => {
     if (fcfsRoom) return "fcfs";
     return null;
   }
-  function cpTierLabel(t) { return t === "gtd" ? "GTD · guaranteed" : t === "fcfs" ? "FCFS · first come" : t === "spot" ? "Raffle entry" : "Not eligible"; }
+  function cpTierLabel(t) { return t === "gtd" ? "GTD · guaranteed" : t === "fcfs" ? "FCFS · first come" : t === "spot" ? "Entry recorded" : "Not eligible"; }
   function cpEnded(c) {
     if (!c) return true;
     if (String(c.status || "").toLowerCase() === "ended") return true;
@@ -8850,8 +8866,12 @@ $$("[data-scroll]").forEach((a) => {
           points = pts.points || 0;
         }
       }
-      const tier = cpPickTier(camp, count);
-      if (!tier) {
+      // Manager campaigns: claims stay unassigned (raffle pool) until the manager
+      // picks/approves winners. Eligibility is still checked when a requirement is set.
+      const pickedTier = cpPickTier(camp, count);
+      const hasReq = (Number(camp.reqMin) || 0) > 0 || (Number(camp.reqPoints) || 0) > 0;
+      const tier = hasReq ? (pickedTier || "spot") : "spot";
+      if (hasReq && !pickedTier) {
         const box = document.getElementById("cpBlockedBox");
         const badge = document.getElementById("cpBlockedBadge");
         const copy = document.getElementById("cpBlockedCopy");
@@ -8916,7 +8936,9 @@ $$("[data-scroll]").forEach((a) => {
       if (badge) { badge.textContent = cpTierLabel(tier); badge.className = "tier-badge " + tier; }
       if (addr) addr.textContent = (req.chain === "solana" ? "Solana · " : "EVM · ") + wallet;
       if (copy) {
-        let txt = "Verified on-chain. You qualify for a <b>" + (tier === "gtd" ? "guaranteed (GTD)" : tier === "fcfs" ? "first-come (FCFS)" : "raffle entry") + "</b> spot for <b>" + esc(camp.name) + "</b>.";
+        let txt = tier === "spot"
+          ? "Verified on-chain. Your entry for <b>" + esc(camp.name) + "</b> is recorded — the manager will pick the winners (GTD / FCFS) when the giveaway ends."
+          : "Verified on-chain. You qualify for a <b>" + (tier === "gtd" ? "guaranteed (GTD)" : "first-come (FCFS)") + "</b> spot for <b>" + esc(camp.name) + "</b>.";
         if (req.points > 0) txt += " Staking points: <b>" + points + "</b>.";
         copy.innerHTML = txt;
       }
@@ -9311,7 +9333,7 @@ $$("[data-scroll]").forEach((a) => {
       const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
       setTxt("cpRcCampaign", cp.camp.name);
       setTxt("cpRcWallet", shortAddr(cp.verified.wallet));
-      setTxt("cpRcTier", cpTierLabel(cp.verified.tier));
+      setTxt("cpRcTier", cp.verified.tier === "spot" ? "Raffle entry — winners picked by manager" : cpTierLabel(cp.verified.tier));
       setTxt("cpRcHandle", normHandle(own.raw));
       setTxt("cpRcStatus", "Pending approval");
       if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Claim submitted!", message: "Your claim for " + cp.camp.name + " is pending approval by the campaign manager.", sound: "claim" });
