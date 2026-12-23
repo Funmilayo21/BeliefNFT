@@ -11003,3 +11003,72 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     finally { t.disabled = false; t.textContent = "Auto write-up"; }
   });
 })();
+
+/* PWA install prompt — shows only when the app is NOT already installed */
+(function () {
+  var pop = document.getElementById("installPop");
+  if (!pop) return;
+  var KEY = "belief_install_dismissed";
+  var deferred = null;
+  var isStandalone = false;
+  try {
+    isStandalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true || (document.referrer && document.referrer.indexOf("android-app://") === 0);
+  } catch (e) {}
+  if (isStandalone) return;
+  function hide(mark) {
+    pop.classList.remove("on");
+    setTimeout(function () { pop.hidden = true; }, 260);
+    if (mark) { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} }
+  }
+  function show() {
+    if (isStandalone) return;
+    pop.hidden = false;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { pop.classList.add("on"); }); });
+  }
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var isAndroid = /android/i.test(navigator.userAgent);
+  // Chrome / Edge / Android: native install prompt available
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferred = e;
+    var btn = document.getElementById("installBtn");
+    if (btn) btn.hidden = false;
+    var steps = document.getElementById("installSteps");
+    if (steps) steps.style.display = "none";
+    show();
+  });
+  window.addEventListener("appinstalled", function () { isStandalone = true; hide(false); });
+  // iOS Safari has no beforeinstallprompt — show manual steps once.
+  if (isIOS && !deferred) {
+    var dismissed = 0;
+    try { dismissed = Number(localStorage.getItem(KEY) || 0); } catch (e) {}
+    if (!dismissed || (Date.now() - dismissed) > 7 * 24 * 3600 * 1000) {
+      setTimeout(function () {
+        if (isStandalone || deferred) return;
+        var btn = document.getElementById("installBtn");
+        if (btn) btn.hidden = true;
+        var steps = document.getElementById("installSteps");
+        if (steps) {
+          steps.innerHTML = "On iPhone: tap <b>Share</b> (□↑) at the bottom of Safari, then <b>Add to Home Screen</b> → <b>Add</b>.";
+          steps.style.display = "block";
+        }
+        show();
+      }, 2200);
+    }
+  }
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t) return;
+    if (t.id === "installClose" || t.id === "installLater") { hide(true); return; }
+    if (t.id === "installBtn" && deferred) {
+      try {
+        deferred.prompt();
+        var choice = await deferred.userChoice;
+        deferred = null;
+        hide(true);
+        if (choice && choice.outcome === "accepted") isStandalone = true;
+      } catch (err) { hide(true); }
+    }
+  });
+})();

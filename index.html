@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261223-60">
+<link rel="stylesheet" href="styles.css?v=20261223-61">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -98,7 +98,7 @@
 .ann-badge.published{background:rgba(200,255,0,.15);color:#c8ff00}
 .ann-badge.draft{background:rgba(255,255,255,.1);color:#aaa}
 </style>
-<script src="discord-init.js?v=20261223-60"></script>
+<script src="discord-init.js?v=20261223-61"></script>
 </head>
 <body id="top">
 
@@ -114,7 +114,7 @@
     <div class="ts-brand">Cloudflare Turnstile · Human verification</div>
   </div>
 </div>
-<script src="gate.js?v=20261223-60"></script>
+<script src="gate.js?v=20261223-61"></script>
 
 <!-- ===================== APP HEADER + LIVE TICKER ===================== -->
 <nav class="nav" id="nav" aria-label="Site header">
@@ -1639,8 +1639,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261223-60"></script>
-<script src="sw-init.js?v=20261223-60"></script>
+<script src="app.js?v=20261223-61"></script>
+<script src="sw-init.js?v=20261223-61"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
     <div class="bp-badge" id="beliefPopupBadge">✓</div>
@@ -1655,6 +1655,19 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
     <p class="mc-sub" id="mcPopupWallet"></p>
     <div id="mcPopupList"></div>
     <button class="mc-close" id="mcPopupClose" type="button">Close</button>
+  </div>
+</div>
+<div class="os-pop" id="installPop" role="dialog" aria-modal="true" aria-labelledby="installTitle" hidden>
+  <div class="os-card">
+    <button class="os-close" id="installClose" type="button" aria-label="Close">✕</button>
+    <span class="os-eyebrow">BELIEF app</span>
+    <h3 id="installTitle">Install BELIEF on your phone</h3>
+    <p id="installText">Add BELIEF to your home screen for one-tap access and live notifications when new campaigns go live.</p>
+    <div class="os-actions">
+      <button class="btn btn-sienna btn-sm" id="installBtn" type="button">Install app</button>
+      <button class="btn btn-ghost btn-sm" id="installLater" type="button">Not now</button>
+    </div>
+    <div id="installSteps" class="copy-hint" style="margin-top:12px;display:none;text-align:left;line-height:1.6"></div>
   </div>
 </div>
 <div class="os-pop" id="osPop" role="dialog" aria-modal="true" aria-labelledby="osPopTitle" hidden>
