@@ -2444,13 +2444,6 @@ $$("[data-scroll]").forEach((a) => {
     C.handleStep.hidden = true;
     C.blockedBox.hidden = false;
     if (C.burnBox) C.burnBox.hidden = true;
-    try {
-      const osUrl = CONFIG.openseaUrl || "";
-      if (osUrl) {
-        const hb = document.getElementById("homeBuyBtn"); if (hb) hb.href = osUrl;
-        const fo = document.getElementById("footOpensea"); if (fo) fo.href = osUrl;
-      }
-    } catch (e) {}
     if (C.buyNftBtn) {
       const url = CONFIG.openseaUrl || "";
       C.buyNftBtn.hidden = !(badge === "Not eligible" && url);
@@ -10905,4 +10898,37 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     } catch (err) { msg((err && err.message) || "Couldn’t delete the campaign.", "err"); }
   });
   window.__adCampLoad = load;
+})();
+
+/* OpenSea welcome popup — once per visitor (per day), auto-dismisses, closable */
+(function () {
+  var pop = document.getElementById("osPop");
+  if (!pop) return;
+  var KEY = "belief_os_seen";
+  try {
+    var seen = localStorage.getItem(KEY);
+    if (seen && (Date.now() - Number(seen)) < 12 * 3600 * 1000) return;
+  } catch (e) {}
+  var url = (typeof CONFIG !== "undefined" && CONFIG.openseaUrl) || "https://opensea.io/collection/belief-faith-identity";
+  var buy = document.getElementById("osPopBuy"); if (buy) buy.href = url;
+  var timer = null;
+  function hide() {
+    pop.classList.remove("on");
+    if (timer) { clearTimeout(timer); timer = null; }
+    setTimeout(function () { pop.hidden = true; }, 260);
+    try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+  }
+  function show() {
+    pop.hidden = false;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { pop.classList.add("on"); }); });
+    timer = setTimeout(hide, 9000);
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.id === "osPopClose" || t.id === "osPopLater" || t === pop) hide();
+    if (t.id === "osPopBuy") setTimeout(hide, 300);
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && pop.classList.contains("on")) hide(); });
+  setTimeout(show, 1400);
 })();
