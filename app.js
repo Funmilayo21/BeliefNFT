@@ -960,7 +960,46 @@ async function jsonp(params, timeoutMs) {
 
 async function postToBackend(payload) {
   if (!CONFIG.endpoint) return { ok: true };
-  return jsonp(payload);
+  return backendAction(payload);
+}
+
+/* POST JSON to the Apps Script web app. Large payloads (image uploads, settings
+   with logos) cannot travel in a GET query string — Google rejects long URLs,
+   which used to surface as "check your connection". POST avoids that limit.
+   Falls back to the old GET path when a browser blocks cross-origin POST. */
+async function postBackend(params, timeoutMs) {
+  if (!CONFIG.endpoint) throw new Error("no-endpoint");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 45000);
+  try {
+    const res = await fetch(CONFIG.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(params || {}),
+      signal: ctrl.signal,
+      redirect: "follow"
+    });
+    if (!res.ok) throw new Error("Backend HTTP " + res.status);
+    const txt = await res.text();
+    let j;
+    try { j = JSON.parse(txt); } catch (e) { throw new Error("Backend error: " + String(txt || "").replace(/\s+/g, " ").slice(0, 120)); }
+    return j;
+  } catch (e) {
+    if (e && (e.name === "AbortError" || /abort/i.test(String(e.message || "")))) {
+      throw new Error("The server took too long to respond. Please try again.");
+    }
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+async function backendAction(params, timeoutMs) {
+  if (!CONFIG.endpoint) return { ok: true };
+  try { return await postBackend(params, timeoutMs); }
+  catch (e) {
+    // Only fall back to GET for small payloads; a base64 image cannot fit in a URL.
+    const size = JSON.stringify(params || {}).length;
+    if (size > 6000) throw e;
+    return await jsonp(params, timeoutMs);
+  }
 }
 
 /* ---------- settings (shared by claim + admin) ---------- */
@@ -1471,7 +1510,8 @@ function normalizeSettings(s) {
   if (typeof s.ownerWallet === "string") out.ownerWallet = s.ownerWallet.trim();
   if (typeof s.flipVault === "string") out.flipVault = s.flipVault.trim();
   if (s.swapUpgrade !== undefined && isFinite(Number(s.swapUpgrade))) out.swapUpgrade = Math.max(1, Math.floor(Number(s.swapUpgrade)));
-  if (s.pointsPerDay !== undefined && isFinite(Number(s.pointsPerDay))) out.pointsPerDay = Math.max(0, Number(s.pointsPerDay));
+  if (s.pointsPerDay !== undefined && isFinite(Number(s.pointsPerDay))) out.pointsPerDay = Math.max(1, Number(s.pointsPerDay));
+  if (!(out.pointsPerDay > 0)) out.pointsPerDay = Number(CONFIG.pointsPerDay) || 4;
   if (s.flipPtsEnabled !== undefined) out.flipPtsEnabled = !!s.flipPtsEnabled;
   FLIP_PTS_KEYS.forEach((k, i) => {
     if (s[k] !== undefined && isFinite(Number(s[k]))) out[k] = clampPct(s[k], Object.values(FLIP_PTS_DEFAULT)[i]);
@@ -1579,39 +1619,81 @@ function stakingContractAddr() {
   const fromSettings = currentSettings && EVM.test(currentSettings.stakingContract || "") ? currentSettings.stakingContract : "";
   return fromSettings || (EVM.test(CONFIG.stakingContract || "") ? CONFIG.stakingContract : "");
 }
+/* Staking points: read stakedTokensOf + stakedAt in ONE batched RPC request,
+   retry transient/empty responses, and fall back to the backend's
+   action=stakingPoints (which retries across RPC endpoints server-side).
+   Previously each token was a separate parallel eth_call whose failure was
+   silently treated as 0 points, so some holders saw no points at all. */
 async function computeStakingPoints(wallet) {
   const staking = stakingContractAddr();
   if (!staking || !EVM.test(wallet || "")) return { points: 0, staked: 0 };
-  const rate = Number(currentSettings && currentSettings.pointsPerDay != null ? currentSettings.pointsPerDay : CONFIG.pointsPerDay) || 0;
-  if (rate <= 0) return { points: 0, staked: 0 };
-  const call = (to, data) => ethCallRpc(to, data, { timeout: 5000 });
+  let rate = Number(currentSettings && currentSettings.pointsPerDay != null ? currentSettings.pointsPerDay : CONFIG.pointsPerDay);
+  if (!isFinite(rate) || rate <= 0) rate = Number(CONFIG.pointsPerDay) || 4; // never let a 0 setting stop accrual
   const pad = (a) => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const fromServer = async () => {
+    if (!CONFIG.endpoint) return null;
+    try {
+      const r = await backendAction({ action: "stakingPoints", wallet: wallet }, 30000);
+      if (r && r.ok) return { points: Number(r.points) || 0, staked: Number(r.staked) || 0, rate: Number(r.rate) || rate };
+    } catch (e) {}
+    return null;
+  };
   try {
-    const res = await call(staking, "0xab08d4fc" + pad(wallet)); // stakedTokensOf(address)
+    let res = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      res = await ethCallRpc(staking, "0xab08d4fc" + pad(wallet), { timeout: 6000, dedupeKey: "stakedTokensOf:" + wallet.toLowerCase() + ":" + attempt });
+      if (res && res.replace(/^0x/, "").length >= 128) break;
+      res = "";
+      await new Promise((r) => setTimeout(r, 300 + attempt * 400));
+    }
+    if (!res) { const srv = await fromServer(); return srv || { points: 0, staked: 0, error: true }; }
     const h = res.replace(/^0x/, "");
-    if (h.length < 128) return { points: 0, staked: 0 };
     const len = Number(BigInt("0x" + h.slice(64, 128)));
+    if (len === 0) return { points: 0, staked: 0, rate: rate };
     const now = Math.floor(Date.now() / 1000);
     const ids = [];
     for (let i = 0; i < len; i++) {
       const word = h.slice(128 + i * 64, 128 + (i + 1) * 64);
       if (word.length < 64) break;
-      ids.push(BigInt("0x" + word));
+      ids.push(word);
     }
-    const sinceList = await Promise.all(ids.map(async (id) => {
+    let sinceList = null;
+    for (let attempt = 0; attempt < 2 && !sinceList; attempt++) {
       try {
-        // stakedAt(uint256) — added to BeliefStaking; older contracts without it return 0x → no points
-        const at = await call(staking, "0xa8acbad5" + id.toString(16).padStart(64, "0"));
-        const atH = at.replace(/^0x/, "");
-        return atH.length >= 64 ? Number(BigInt("0x" + atH.slice(0, 64))) : 0;
-      } catch (err) { return 0; }
-    }));
+        const calls = ids.map((word, i) => ({
+          id: i + 1,
+          method: "eth_call",
+          params: [{ to: staking, data: "0xa8acbad5" + word }, "latest"]
+        }));
+        const out = await beliefRpcBatch(calls, { timeout: 7000 });
+        sinceList = out.map((at) => {
+          const atH = String(at || "").replace(/^0x/, "");
+          return atH.length >= 64 ? Number(BigInt("0x" + atH.slice(0, 64))) : 0;
+        });
+      } catch (err) { sinceList = null; }
+    }
+    if (!sinceList) { const srv = await fromServer(); return srv || { points: 0, staked: ids.length, error: true }; }
     let points = 0;
-    sinceList.forEach((since) => { if (since > 0 && now > since) points += ((now - since) * rate) / 86400; });
-    return { points: Math.floor(points), staked: len };
+    let missing = 0;
+    sinceList.forEach((since) => {
+      if (since > 0 && now > since) points += ((now - since) * rate) / 86400;
+      else if (!since) missing++;
+    });
+    if (missing > 0) {
+      // Some tokens had no stakedAt timestamp from this RPC — let the backend retry.
+      const srv = await fromServer();
+      if (srv && srv.points > points) return srv;
+    }
+    return { points: points, staked: ids.length, rate: rate };
   } catch (err) {
-    return { points: 0, staked: 0, error: true };
+    const srv = await fromServer();
+    return srv || { points: 0, staked: 0, error: true };
   }
+}
+function fmtPoints(n) {
+  const v = Number(n) || 0;
+  if (v >= 100 || Math.abs(v - Math.round(v)) < 0.05) return String(Math.round(v));
+  return v.toFixed(1);
 }
 
 async function computeFlipPointsNet(wallet) {
@@ -3821,7 +3903,7 @@ $$("[data-scroll]").forEach((a) => {
       if (ui) { ui.max = String(ids.length); ui.disabled = ids.length === 0; if (Number(ui.value) > ids.length) ui.value = String(ids.length); }
       $("#stUnstakeBtn").disabled = !(live && account && ids.length > 0);
       const pts = await computeStakingPoints(account);
-      if ($("#stStatPoints")) $("#stStatPoints").textContent = pts.error ? "—" : String(pts.points);
+      if ($("#stStatPoints")) $("#stStatPoints").textContent = pts.error ? "—" : fmtPoints(pts.points);
     } catch (err) {
       $("#stStatStaked").textContent = "—";
       if ($("#stStatPoints")) $("#stStatPoints").textContent = "—";
@@ -6078,7 +6160,8 @@ $$("[data-scroll]").forEach((a) => {
     btn.textContent = "Saving…";
     adMsg("Saving to Apps Script…", "ok");
     try {
-      await postToBackend({ action: "saveSettings", token: adminToken(), settings: s });
+      const saveRes = await backendAction({ action: "saveSettings", token: adminToken(), settings: s }, 60000);
+      if (saveRes && saveRes.ok === false) throw new Error(saveRes.error || "Save rejected by the backend.");
       await new Promise((r) => setTimeout(r, 350));
       let ok = false;
       try {
@@ -6087,7 +6170,7 @@ $$("[data-scroll]").forEach((a) => {
       } catch {}
       adMsg(ok ? "Saved to the backend." : "Sent to the backend, but couldn’t confirm the save. Refresh to verify.", ok ? "ok" : "warn");
     } catch (err) {
-      adMsg("Save failed — check your connection and try again.", "err");
+      adMsg("Save failed — " + (err && err.message ? err.message : "check your connection and try again."), "err");
     } finally {
       btn.disabled = false;
       btn.textContent = "Save settings";
@@ -6952,16 +7035,33 @@ $$("[data-scroll]").forEach((a) => {
     const isFlip = inp.classList.contains("scfliplogo");
     const file = fi.files && fi.files[0];
     if (!file) return;
-    readLogoFile(file, isFlip ? 200 : 320, (err, dataUrl) => {
+    readLogoFile(file, isFlip ? 200 : 320, async (err, dataUrl) => {
       fi.value = "";
       if (err) { adMsg(err.message, "err"); return; }
+      const isCampaign = inp.id === "cbLogo";
+      const report = (text, kind) => {
+        if (isCampaign) { if (typeof mgrMsg === "function") mgrMsg("cbMsg", text, kind); }
+        else { adMsg(text, kind); }
+      };
       inp.value = dataUrl;
       if (prev) { prev.src = dataUrl; prev.hidden = false; }
       inp.dispatchEvent(new Event("input", { bubbles: true }));
-      if (inp.id === "cbLogo") {
-        if (typeof mgrMsg === "function") mgrMsg("cbMsg", "Logo image added (" + Math.round(dataUrl.length / 1024) + " KB). Remember to Save campaign.", "ok");
-      } else {
-        adMsg("Logo image added (" + Math.round(dataUrl.length / 1024) + " KB). Remember to Save settings.", "ok");
+      if (!CONFIG.endpoint) {
+        report("Logo image added (" + Math.round(dataUrl.length / 1024) + " KB). Remember to save.", "ok");
+        return;
+      }
+      report("Uploading image…", "ok");
+      try {
+        const token = isCampaign ? (window.__mgrToken ? window.__mgrToken() : "") : adminToken();
+        const r = await backendAction({ action: "uploadImage", token: token, dataUrl: dataUrl }, 60000);
+        if (!r || !r.ok || !r.url) throw new Error((r && r.error) || "Upload failed");
+        inp.value = r.url;
+        if (prev) { prev.src = r.url; prev.hidden = false; }
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        report("Logo image uploaded. Remember to save.", "ok");
+      } catch (e) {
+        // Keep the chosen image in the field; saving will still upload it server-side via POST.
+        report("Image chosen, but upload failed (" + (e && e.message ? e.message : "network") + "). Saving will retry the upload.", "warn");
       }
     });
   });
@@ -7267,14 +7367,14 @@ $$("[data-scroll]").forEach((a) => {
   async function mgrApi(params) {
     const p = Object.assign({}, params, { token: mgrToken() });
     let r;
-    try { r = await jsonp(p, 60000); } catch (e) { throw new Error("Couldn’t reach the backend. Check your connection and try again."); }
+    try { r = await backendAction(p, 60000); } catch (e) { throw new Error("Couldn’t reach the backend. Check your connection and try again."); }
     if (r && r.ok === false && /session|unauthor|sign in/i.test(String(r.error || ""))) {
       setMgrToken("");
       mgrState.manager = null;
     }
     return r || { ok: false, error: "Empty response from server." };
   }
-  try { window.__mgrApi = mgrApi; } catch (e) {}
+  try { window.__mgrApi = mgrApi; window.__mgrToken = mgrToken; } catch (e) {}
   function statusLabel(s) { s = String(s || "").toLowerCase(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Draft"; }
   function shortDate(v) {
     if (!v) return "";
@@ -9864,7 +9964,7 @@ $$("[data-scroll]").forEach((a) => {
       if (pts && !pts.error) {
         out.push({
           kind: "staking", kindLabel: "Staking", icon: "ST",
-          title: (pts.staked || 0) + " NFT" + ((pts.staked || 0) === 1 ? "" : "s") + " staked · " + (pts.points || 0) + " points",
+          title: (pts.staked || 0) + " NFT" + ((pts.staked || 0) === 1 ? "" : "s") + " staked · " + fmtPoints(pts.points) + " points",
           sub: "Staking points earned so far. Points can qualify you for claim spots and power flips.",
           timestamp: "", badge: "Points", badgeCls: "pending"
         });
