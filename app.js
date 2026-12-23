@@ -10488,7 +10488,10 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     var reps = a.replies || [];
     return '<div class="ann-replies" data-ann-replies="' + esc(a.id) + '">' +
       (reps.length ? '<div class="ann-reply-list">' + reps.map(function (r) {
-        return '<div class="ann-reply"><span class="ann-reply-who">' + esc(r.name || "Guest") + '</span><span class="ann-reply-text">' + esc(r.text || "") + '</span><span class="ann-reply-time">' + esc(fmtDate(r.createdAt)) + '</span></div>';
+        return '<div class="ann-reply" data-ann-reply-id="' + esc(r.id) + '">' +
+          '<span class="ann-reply-who">' + esc(r.name || "Guest") + '</span>' +
+          '<span class="ann-reply-text">' + esc(r.text || "") + '</span>' +
+          '<span class="ann-reply-time">' + esc(fmtDate(r.createdAt)) + (r.canEdit ? ' · <button type="button" class="ann-reply-edit" data-ann-reply-edit="' + esc(r.id) + '" data-ann-reply-ann="' + esc(a.id) + '">Edit</button>' : '') + '</span></div>';
       }).join("") + '</div>' : '') +
       '<div class="ann-reply-form" data-ann-reply-form="' + esc(a.id) + '">' +
         '<div class="ann-reply-row">' +
@@ -10596,6 +10599,48 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       annMsg((err && err.message) || "Couldn’t post your reply.");
       send.disabled = false; send.textContent = "Post reply";
     }
+  });
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var ed = t.closest("[data-ann-reply-edit]");
+    if (!ed) return;
+    var row = ed.closest(".ann-reply");
+    if (!row) return;
+    var annId = ed.dataset.annReplyAnn, replyId = ed.dataset.annReplyEdit;
+    var textSpan = row.querySelector(".ann-reply-text");
+    if (row.querySelector(".ann-reply-edit-input")) return; // already editing
+    var current = textSpan ? textSpan.textContent : "";
+    var inp = document.createElement("input");
+    inp.className = "input ann-reply-edit-input";
+    inp.type = "text"; inp.maxLength = 500; inp.value = current;
+    inp.style.cssText = "flex:1;min-width:0;padding:6px 9px;font-size:13px";
+    var save = document.createElement("button");
+    save.type = "button"; save.className = "btn btn-sienna btn-sm"; save.textContent = "Save";
+    var cancel = document.createElement("button");
+    cancel.type = "button"; cancel.className = "btn btn-ghost btn-sm"; cancel.textContent = "Cancel";
+    if (textSpan) textSpan.style.display = "none";
+    ed.style.display = "none";
+    row.appendChild(inp); row.appendChild(save); row.appendChild(cancel);
+    inp.focus();
+    cancel.addEventListener("click", function () { inp.remove(); save.remove(); cancel.remove(); if (textSpan) textSpan.style.display = ""; ed.style.display = ""; });
+    save.addEventListener("click", async function () {
+      var val = (inp.value || "").trim();
+      if (!val) { annMsg("Reply cannot be empty."); inp.focus(); return; }
+      save.disabled = true; save.textContent = "Saving…";
+      try {
+        var r = await jsonp({ action: "editAnnouncementReply", replyId: replyId, text: val, visitorId: visitorId() });
+        if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t update your reply.");
+        for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(annId)) { annList[i] = r.announcement; break; }
+        annMsg("");
+        renderAnnouncements("");
+        try { if (document.getElementById("homeAnnList")) renderHomeNews(); } catch (eH) {}
+      } catch (err) {
+        annMsg((err && err.message) || "Couldn’t update your reply.");
+        save.disabled = false; save.textContent = "Save";
+      }
+    });
+    inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); save.click(); } if (ev.key === "Escape") cancel.click(); });
   });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return;
