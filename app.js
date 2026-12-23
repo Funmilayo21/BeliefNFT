@@ -2792,7 +2792,7 @@ $$("[data-scroll]").forEach((a) => {
     claimChain = chain === "solana" ? "solana" : "evm";
     if (C.chainEvmBtn) { C.chainEvmBtn.classList.toggle("on", claimChain === "evm"); C.chainEvmBtn.classList.toggle("btn-dark", claimChain === "evm"); C.chainEvmBtn.classList.toggle("btn-ghost", claimChain !== "evm"); }
     if (C.chainSolBtn) { C.chainSolBtn.classList.toggle("on", claimChain === "solana"); C.chainSolBtn.classList.toggle("btn-dark", claimChain === "solana"); C.chainSolBtn.classList.toggle("btn-ghost", claimChain !== "solana"); }
-    if (C.wallet) { C.wallet.placeholder = claimChain === "solana" ? "Solana address (e.g. 7xKX…)" : "0x…"; C.wallet.classList.remove("bad", "good"); }
+    if (C.wallet) { C.wallet.placeholder = claimChain === "solana" ? "Solana address (e.g. 7xKX…) — EVM 0x… also works" : "0x… or Solana address"; C.wallet.classList.remove("bad", "good"); }
     if (C.walletSub) C.walletSub.innerHTML = claimChain === "solana"
       ? "Paste your Solana wallet address. We read your NFT token accounts from the public Solana RPC. Nothing is signed and no gas is spent."
       : "Paste the address or connect it. We call <span class=\"mono\">balanceOf</span> on the BELIEF contract. Nothing is signed and no gas is spent.";
@@ -2813,7 +2813,9 @@ $$("[data-scroll]").forEach((a) => {
     C.wallet.classList.remove("bad", "good");
     setMsg(C.walletMsg, "");
     setMsg(C.walletWarn, "");
-    if (claimChain === "solana") {
+    // Accept either wallet type: auto-detect from the address itself.
+    const detectedChain = (!EVM.test(wallet) && isSolanaAddr(wallet)) ? "solana" : "evm";
+    if (detectedChain === "solana") {
       if (!isSolanaAddr(wallet)) {
         C.wallet.classList.add("bad");
         setMsg(C.walletMsg, "Enter a valid Solana wallet address (base58, 32–44 characters).");
@@ -2821,9 +2823,10 @@ $$("[data-scroll]").forEach((a) => {
       }
     } else if (!EVM.test(wallet)) {
       C.wallet.classList.add("bad");
-      setMsg(C.walletMsg, "Enter a valid wallet address (0x + 40 hex characters).");
+      setMsg(C.walletMsg, "Enter a valid EVM (0x…) or Solana wallet address.");
       return;
     }
+    const claimChainUse = detectedChain;
     C.wallet.classList.add("good");
     resetPanels();
     verified = null;
@@ -2839,7 +2842,7 @@ $$("[data-scroll]").forEach((a) => {
     let usedTokens = new Set();
     let ptsInfo = { points: 0, staked: 0 };
     try {
-      if (claimChain === "solana") {
+      if (claimChainUse === "solana") {
         await loadStats().catch(() => null);
         ownedIds = await fetchSolanaNfts(wallet, String(project.solMint || "").trim());
         balance = ownedIds.length;
@@ -2891,7 +2894,7 @@ $$("[data-scroll]").forEach((a) => {
     const gtdT = th.gtd;
     const spotT = th.spot;
     let flipPtsNet = 0;
-    if (claimChain !== "solana") { try { flipPtsNet = (await computeFlipPointsNet(wallet)).net || 0; } catch (e) { flipPtsNet = 0; } }
+    if (claimChainUse !== "solana") { try { flipPtsNet = (await computeFlipPointsNet(wallet)).net || 0; } catch (e) { flipPtsNet = 0; } }
     const points = Math.max(0, Math.floor((ptsInfo.points || 0) + flipPtsNet));
     const gtdPts = Number(project.gtdPoints) || 0;
     const fcfsPts = Number(project.fcfsPoints) || 0;
@@ -2911,9 +2914,9 @@ $$("[data-scroll]").forEach((a) => {
     const gtdQual = count >= gtdT || gtdByPoints;
     const fcfsQual = count >= fcfsT || fcfsByPoints;
     const spotQual = count >= spotT || spotByPoints;
-    const gtdBurn = claimChain === "solana" ? null : burnRequirement(project, gtdT);
-    const fcfsBurn = claimChain === "solana" ? null : burnRequirement(project, fcfsT);
-    const spotBurn = claimChain === "solana" ? null : burnRequirement(project, spotT);
+    const gtdBurn = claimChainUse === "solana" ? null : burnRequirement(project, gtdT);
+    const fcfsBurn = claimChainUse === "solana" ? null : burnRequirement(project, fcfsT);
+    const spotBurn = claimChainUse === "solana" ? null : burnRequirement(project, spotT);
     // Standalone per-tier burn: burning the tier's burn amount alone qualifies.
     const gtdBurnQual = !!gtdBurn && count >= gtdBurn.burn;
     const fcfsBurnQual = !!fcfsBurn && count >= fcfsBurn.burn;
@@ -3037,12 +3040,12 @@ $$("[data-scroll]").forEach((a) => {
       return;
     }
 
-    verified = { wallet, count, heldCount, blockedByUse, tier, points, chain: claimChain, tokenIds: claimChain === "solana" ? [] : eligibleIds.filter((x) => /^\d+$/.test(String(x))), project: project.id, projectName: project.name };
+    verified = { wallet, count, heldCount, blockedByUse, tier, points, chain: claimChainUse, tokenIds: claimChainUse === "solana" ? [] : eligibleIds.filter((x) => /^\d+$/.test(String(x))), project: project.id, projectName: project.name };
     C.verifyResult.hidden = false;
     C.nftCount.textContent = count;
     C.tierBadge.textContent = tierLabel(tier);
     C.tierBadge.className = "tier-badge " + tier;
-    C.verifiedAddr.textContent = (claimChain === "solana" ? "Solana · " : "EVM · ") + wallet;
+    C.verifiedAddr.textContent = (claimChainUse === "solana" ? "Solana · " : "EVM · ") + wallet;
     const remaining = (gtdCap || fcfsCap || spotCap)
       ? (tier === "gtd" ? Math.max(0, gtdCap - pc.gtd - 1) : tier === "fcfs" ? Math.max(0, fcfsCap - pc.fcfs - 1) : Math.max(0, spotCap - pc.spot - 1))
       : null;
@@ -7496,7 +7499,7 @@ $$("[data-scroll]").forEach((a) => {
 
       '<div class="card" style="margin-top:18px"><div class="card-head"><span>Holder requirements</span><span class="pct">On-chain verification</span></div>' +
       '<div class="card-body">' +
-        '<p class="sub">All optional. Leave the minimum at 0 and points at 0 for a tasks-only campaign. If both hold and points are set, either one qualifies. Burn-to-qualify is an alternative when the holder has enough NFTs to burn.</p>' +
+        '<p class="sub">All optional. Leave the minimum at 0 and points at 0 for a tasks-only campaign — then anyone can join and the manager auto-picks winners (GTD / FCFS). With a requirement, set a higher GTD minimum and a lower FCFS minimum so bigger holders get GTD. Burn-to-qualify is an alternative when the holder has enough NFTs to burn.</p>' +
         '<div class="form-grid">' +
           '<div class="field"><label for="cbReqChain">Wallet type used for verification</label><select class="input" id="cbReqChain">' +
             [["evm", "EVM wallet only (Robinhood Chain / Ethereum)"], ["solana", "Solana wallet only"], ["both", "Both — EVM or Solana"]].map((o) => '<option value="' + o[0] + '"' + ((String(c.reqChain || "evm").toLowerCase() === o[0]) ? " selected" : "") + '>' + o[1] + '</option>').join("") +
@@ -7504,6 +7507,8 @@ $$("[data-scroll]").forEach((a) => {
           '<div class="field"><label for="cbReqMin">Hold at least N NFTs (0 = no hold requirement)</label><input class="input mono" id="cbReqMin" type="number" min="0" step="1" value="' + (c.reqMin != null ? c.reqMin : 0) + '"></div>' +
           '<div class="field cbEvmOnly"><label for="cbReqContract">NFT contract (hold / burn) — optional</label><input class="input mono" id="cbReqContract" type="text" value="' + esc(c.reqContract || "") + '" placeholder="Paste the NFT contract you want holders to hold (0x…)"></div>' +
           '<div class="field cbSolOnly"' + ((String(c.reqChain || "evm").toLowerCase() === "evm") ? " hidden" : "") + '><label for="cbSolMint">Solana NFT mint / collection (optional — blank = any NFT)</label><input class="input mono" id="cbSolMint" type="text" value="' + esc(c.solMint || "") + '" placeholder="Solana mint address (base58)"></div>' +
+          '<div class="field"><label for="cbGtdMin">GTD minimum NFTs held (0 = same as hold min)</label><input class="input mono" id="cbGtdMin" type="number" min="0" step="1" value="' + (c.gtdMin != null ? c.gtdMin : 0) + '"></div>' +
+          '<div class="field"><label for="cbFcfsMin">FCFS minimum NFTs held (0 = same as hold min)</label><input class="input mono" id="cbFcfsMin" type="number" min="0" step="1" value="' + (c.fcfsMin != null ? c.fcfsMin : 0) + '"></div>' +
           '<div class="field cbEvmOnly"><label for="cbReqPoints">Staking points ≥ N (0 = off)</label><input class="input mono" id="cbReqPoints" type="number" min="0" step="1" value="' + (c.reqPoints != null ? c.reqPoints : 0) + '"></div>' +
           '<div class="field cbEvmOnly"><label for="cbReqBurnPct">Burn-to-qualify % (20–50)</label><input class="input mono" id="cbReqBurnPct" type="number" min="20" max="50" step="1" value="' + (c.reqBurnPct != null ? c.reqBurnPct : 30) + '"></div>' +
         '</div>' +
@@ -7666,7 +7671,7 @@ $$("[data-scroll]").forEach((a) => {
       const found = _cbRoleTickets.find((t) => String(t.role).toLowerCase() === String(ro.id).toLowerCase() || String(t.role).toLowerCase() === String(ro.name).toLowerCase());
       return '<label class="role-chip"><input type="checkbox" class="cb-role-check" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '"' + (found ? " checked" : "") + '><span>' + esc(ro.name) + '</span></label>';
     }).join("");
-    list.querySelectorAll(".cb-role-check").forEach((cb) => cb.addEventListener("change", cbFillTicketInputs));
+    list.querySelectorAll(".cb-role-check").forEach((cb) => cb.addEventListener("change", () => { cbFillTicketInputs(); cbApplyDefaultRoleToTasks(); }));
     cbFillTicketInputs();
     cbRenderMentionRoles();
   }
@@ -7691,7 +7696,7 @@ $$("[data-scroll]").forEach((a) => {
       }
     });
     box.innerHTML = html;
-    box.querySelectorAll(".cb-mention-check").forEach((cb) => cb.addEventListener("change", cbSyncMentionFromChecks));
+    box.querySelectorAll(".cb-mention-check").forEach((cb) => cb.addEventListener("change", () => { cbSyncMentionFromChecks(); cbApplyDefaultRoleToTasks(); }));
   }
   function cbSyncMentionFromChecks() {
     const ids = Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean);
@@ -7700,6 +7705,26 @@ $$("[data-scroll]").forEach((a) => {
   }
   function cbCollectMentionIds() {
     return Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean).join(",");
+  }
+  function cbApplyDefaultRoleToTasks() {
+    const wrap = document.getElementById("cbTaskRows");
+    if (!wrap) return;
+    const def = cbDefaultDiscordRoles();
+    if (!def.length) return;
+    wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
+      const typeEl = row.querySelector('[data-tf="type"]');
+      const roleEl = row.querySelector('[data-tf="role"]');
+      if (!typeEl || !roleEl || typeEl.value !== "discord") return;
+      if (cbRoleValue(roleEl)) return;
+      Array.from(roleEl.options).forEach((o) => {
+        const v = String(o.value || "").toLowerCase();
+        if (def.some((d) => String(d).toLowerCase() === v)) o.selected = true;
+      });
+      const lab = row.querySelector('[data-tf="label"]');
+      const url = row.querySelector('[data-tf="url"]');
+      const tc = row.querySelector('[data-tf="tagCount"]');
+      if (lab) lab.textContent = autoTaskLabel("discord", url ? url.value : "", tc ? tc.value : 1, { role: cbRoleValue(roleEl) });
+    });
   }
   function cbFillTicketInputs() {
     const box = document.getElementById("cbDiscordRoleTickets");
@@ -7719,6 +7744,16 @@ $$("[data-scroll]").forEach((a) => {
       if (n > 0) out.push({ role: inp.dataset.roleId, name: inp.dataset.roleName, tickets: Math.min(100, n) });
     });
     return out;
+  }
+  function cbDefaultDiscordRoles() {
+    const checked = cbCheckedRoles().map((c) => c.name).filter(Boolean);
+    if (checked.length) return checked;
+    const mention = cbCheckedMentions().map((c) => c.name).filter(Boolean);
+    if (mention.length) return mention;
+    return [];
+  }
+  function cbCheckedMentions() {
+    return Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => ({ id: String(cb.dataset.roleId || ""), name: String(cb.dataset.roleName || "") }));
   }
   function cbRefreshTaskRoleSelects() {
     const wrap = document.getElementById("cbTaskRows");
@@ -8151,6 +8186,17 @@ $$("[data-scroll]").forEach((a) => {
       if (roleEl) roleEl.hidden = type !== "discord";
       if (vwrap) vwrap.hidden = type !== "discord";
       if (urlEl) urlEl.placeholder = type === "discord" ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
+      // Discord task: automatically use the role(s) already selected for the
+      // campaign instead of asking the manager to pick again.
+      if (type === "discord" && roleEl && !cbRoleValue(roleEl)) {
+        const def = cbDefaultDiscordRoles();
+        if (def.length) {
+          Array.from(roleEl.options).forEach((o) => {
+            const v = String(o.value || "").toLowerCase();
+            if (def.some((d) => String(d).toLowerCase() === v)) o.selected = true;
+          });
+        }
+      }
       const lab = row.querySelector('[data-tf="label"]');
       if (lab) lab.textContent = autoTaskLabel(type, url, tc ? tc.value : 1, { role: cbRoleValue(roleEl) });
     };
@@ -8215,6 +8261,8 @@ $$("[data-scroll]").forEach((a) => {
       reqContract: val("cbReqContract").trim(),
       solMint: val("cbSolMint").trim(),
       reqMin: Math.max(0, Math.floor(Number(val("cbReqMin")) || 0)),
+      gtdMin: Math.max(0, Math.floor(Number(val("cbGtdMin")) || 0)),
+      fcfsMin: Math.max(0, Math.floor(Number(val("cbFcfsMin")) || 0)),
       reqPoints: Math.max(0, Math.floor(Number(val("cbReqPoints")) || 0)),
       reqBurn: !!document.getElementById("cbReqBurn").checked,
       reqBurnPct: Math.max(20, Math.min(50, Math.floor(Number(val("cbReqBurnPct")) || 30))),
@@ -8270,7 +8318,7 @@ $$("[data-scroll]").forEach((a) => {
     document.getElementById("mgrAdminCsv").addEventListener("click", exportClaimsCsv);
     document.getElementById("mgrRaffleBtn").addEventListener("click", mgrRaffle);
     document.getElementById("mgrRaffleCopyBtn").addEventListener("click", async () => {
-      const txt = _mgrRaffleLast.map((w) => (w.xHandle || "—") + " · " + w.wallet).join("\n");
+      const txt = "X handle\tWallet\tDiscord\n" + _mgrRaffleLast.map((w) => (w.xHandle || "") + "\t" + String(w.wallet || "") + "\t" + (w.discordUsername ? "@" + w.discordUsername : "")).join("\n");
       if (!txt) return;
       try { await navigator.clipboard.writeText(txt); document.getElementById("mgrRaffleCopyBtn").textContent = "Copied!"; setTimeout(() => { document.getElementById("mgrRaffleCopyBtn").textContent = "Copy winners"; }, 1200); }
       catch (e) { window.prompt("Copy winners:", txt); }
@@ -8315,12 +8363,14 @@ $$("[data-scroll]").forEach((a) => {
         return;
       }
       _mgrRaffleLast = r.picked || [];
-      const lines = _mgrRaffleLast.map((w, i) => (i + 1) + ". " + (w.xHandle || "—") + " · " + shortAddr(String(w.wallet || "")));
-      if (out) out.innerHTML = lines.map((l) => '<div>' + esc(l) + '</div>').join("");
+      const lines = _mgrRaffleLast.map((w, i) => (i + 1) + ". " + (w.xHandle || "—") + " · " + String(w.wallet || "") + (w.discordUsername ? " · discord @" + w.discordUsername : ""));
+      if (out) out.innerHTML = _mgrRaffleLast.length ? ('<div class="table-wrap" style="margin-top:6px"><table><thead><tr><th>#</th><th>X handle</th><th>Wallet</th><th>Discord</th></tr></thead><tbody>' +
+        _mgrRaffleLast.map((w, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(w.xHandle || "—") + '</td><td class="wallet">' + esc(String(w.wallet || "")) + '</td><td>' + esc(w.discordUsername ? "@" + w.discordUsername : "—") + '</td></tr>').join("") +
+        '</tbody></table></div>') : "";
       if (copyBtn) copyBtn.hidden = !_mgrRaffleLast.length;
       const note = r.pickedCount < r.requested ? " (only " + r.pickedCount + " of " + r.requested + " available)" : "";
       if (msg) { msg.className = "msg show ok"; msg.textContent = "Picked " + r.pickedCount + " " + String(r.tier || tier).toUpperCase() + " winner" + (r.pickedCount === 1 ? "" : "s") + note + "."; }
-      if (window.BeliefPopup) BeliefPopup.show({ type: "win", title: "Winners picked!", message: "Picked " + r.pickedCount + " " + String(r.tier || tier).toUpperCase() + " winner" + (r.pickedCount === 1 ? "" : "s") + " for " + camp.name + note + ".\n" + _mgrRaffleLast.map((w) => (w.xHandle || "—") + " · " + shortAddr(String(w.wallet || ""))).join("\n"), sound: "claim", stay: true });
+      if (window.BeliefPopup) BeliefPopup.show({ type: "win", title: "Winners picked!", message: "Picked " + r.pickedCount + " " + String(r.tier || tier).toUpperCase() + " winner" + (r.pickedCount === 1 ? "" : "s") + " for " + camp.name + note + ".\n" + _mgrRaffleLast.map((w) => (w.xHandle || "—") + " · " + shortAddr(String(w.wallet || "")) + (w.discordUsername ? " · discord @" + w.discordUsername : "")).join("\n"), sound: "claim", stay: true });
       await loadAdminClaims();
     } catch (e) {
       if (msg) { msg.className = "msg show err"; msg.textContent = (e && e.message) || "Couldn’t pick winners."; }
@@ -8334,14 +8384,16 @@ $$("[data-scroll]").forEach((a) => {
     if (gtd && !fcfs) return '<span class="tier-pill gtd">GTD</span>';
     if (fcfs && !gtd) return '<span class="tier-pill fcfs">FCFS</span>';
     const chosen = String(c.tierChosen || "") === "1" || c.tierChosen === true;
-    const label = chosen ? String(c.tier || "").toUpperCase() : "Spot";
-    return '<button class="tier-pick-btn' + (chosen ? " chosen " + esc(c.tier) : "") + '" type="button" data-mgr-tier="1" data-claim-id="' + esc(c.id) + '" data-claim-status="' + esc(c.status || "pending") + '">' + esc(label) + '</button>';
+    const t = String(c.tier || "").toLowerCase();
+    const label = (t === "gtd" || t === "fcfs") ? t.toUpperCase() : "Raffle pool";
+    return '<button class="tier-pick-btn' + (t === "gtd" || t === "fcfs" ? " chosen " + esc(t) : "") + '" type="button" data-mgr-tier="1" data-claim-id="' + esc(c.id) + '" data-claim-status="' + esc(c.status || "pending") + '">' + esc(label) + '</button>';
   }
   function adminOwnerRowHtml() {
     const ow = ownerWallet();
     return '<tr class="owner-row">' +
       '<td class="time"><span class="pin-badge">BELIEF Owner</span></td>' +
       '<td class="wallet" title="' + esc(ow) + '">' + esc(shortAddr(ow)) + '</td>' +
+      '<td>—</td>' +
       '<td>—</td>' +
       '<td>GTD</td>' +
       '<td><span class="status-pill approved">Approved · GTD</span></td>' +
@@ -8355,9 +8407,9 @@ $$("[data-scroll]").forEach((a) => {
     const sub = document.getElementById("mgrAdminSub");
     if (sub) sub.textContent = "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, camp.gtdUsed) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, camp.fcfsUsed) + " · " + claims.length + " claim" + (claims.length === 1 ? "" : "s") + " + pinned owner";
     const wrap = document.getElementById("mgrAdminTable");
-    wrap.innerHTML = '<div class="table-wrap mgr-claims" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
+    wrap.innerHTML = '<div class="table-wrap mgr-claims" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
       adminOwnerRowHtml() +
-      (claims.length ? '' : '<tr><td colspan="7" style="color:var(--muted);font-size:11.5px">No participant claims yet. Share the public link <span class="mono">' + esc(location.origin + "/#c/" + camp.slug) + '</span> to start collecting claims.</td></tr>') +
+      (claims.length ? '' : '<tr><td colspan="8" style="color:var(--muted);font-size:11.5px">No participant claims yet. Share the public link <span class="mono">' + esc(location.origin + "/#c/" + camp.slug) + '</span> to start collecting claims.</td></tr>') +
       claims.map((c) => {
         let tasksTxt = "";
         try {
@@ -8375,6 +8427,7 @@ $$("[data-scroll]").forEach((a) => {
           '<td class="time">' + esc(shortDate(c.timestamp)) + '</td>' +
           '<td class="wallet" title="' + esc(c.wallet) + '">' + (String(c.chain || "").toLowerCase() === "solana" ? '<span class="tier-pill spot" style="margin-right:6px">SOL</span>' : '<span class="tier-pill" style="margin-right:6px">EVM</span>') + esc(shortAddr(String(c.wallet || ""))) + '</td>' +
           '<td>' + esc(c.xHandle || "") + '</td>' +
+          '<td>' + esc(c.discordUsername ? "@" + c.discordUsername : "—") + '</td>' +
           '<td>' + mgrTierCell(c, camp) + '</td>' +
           '<td><span class="status-pill ' + esc(String(c.status || "pending")) + '">' + esc(statusLabel(c.status)) + '</span></td>' +
           '<td style="max-width:280px;word-break:break-word">' + esc(tasksTxt) + '</td>' +
@@ -8442,7 +8495,7 @@ $$("[data-scroll]").forEach((a) => {
   function cpReq() {
     const c = cp.camp || {};
     const chainMode = cpCampChain(c);
-    const chain = cp.chain || (chainMode === "solana" ? "solana" : "evm");
+    const chain = cp.verifiedChain || cp.chain || (chainMode === "solana" ? "solana" : "evm");
     return {
       contract: (c.reqContract && EVM.test(c.reqContract)) ? c.reqContract : "",
       solMint: String((c && c.solMint) || "").trim(),
@@ -8469,14 +8522,31 @@ $$("[data-scroll]").forEach((a) => {
     const joiner = (req.min > 0 && req.points > 0) ? " <b>or</b> " : "";
     return "<ul class=\"howlist\" style=\"margin-top:8px\">" + bits.map((x) => "<li>" + x + "</li>").join("") + "</ul>" + ((req.min > 0 && req.points > 0) ? "<p class=\"req-note\" style=\"margin-top:8px\">Either requirement qualifies you.</p>" : "");
   }
-  function cpPickTier(c) {
+  function cpPickTier(c, count) {
     const gtdTotal = Number(c.gtdCount) || 0, fcfsTotal = Number(c.fcfsCount) || 0;
     const gtdUsed = Number(c.gtdUsed) || 0, fcfsUsed = Number(c.fcfsUsed) || 0;
-    if (gtdTotal > 0 && gtdUsed < gtdTotal) return "gtd";
-    if (fcfsTotal > 0 && fcfsUsed < fcfsTotal) return "fcfs";
+    const gtdRoom = gtdTotal > 0 && gtdUsed < gtdTotal;
+    const fcfsRoom = fcfsTotal > 0 && fcfsUsed < fcfsTotal;
+    const hasReq = (Number(c.reqMin) || 0) > 0 || (Number(c.reqPoints) || 0) > 0;
+    // No requirement: anyone joins the raffle pool; the manager auto-picks winners.
+    if (!hasReq) return "spot";
+    const gtdMin = Number(c.gtdMin) || 0;
+    const fcfsMin = Number(c.fcfsMin) || 0;
+    const held = Number(count) || 0;
+    if (gtdMin > 0 || fcfsMin > 0) {
+      // Higher holders → GTD, lower holders → FCFS.
+      if (gtdMin > 0 && held >= gtdMin && gtdRoom) return "gtd";
+      if (fcfsMin > 0 && held >= fcfsMin && fcfsRoom) return "fcfs";
+      // Threshold not met for the tier above: fall back to whichever tier is still open.
+      if (gtdRoom) return "gtd";
+      if (fcfsRoom) return "fcfs";
+      return null;
+    }
+    if (gtdRoom) return "gtd";
+    if (fcfsRoom) return "fcfs";
     return null;
   }
-  function cpTierLabel(t) { return t === "gtd" ? "GTD · guaranteed" : t === "fcfs" ? "FCFS · first come" : "Not eligible"; }
+  function cpTierLabel(t) { return t === "gtd" ? "GTD · guaranteed" : t === "fcfs" ? "FCFS · first come" : t === "spot" ? "Raffle entry" : "Not eligible"; }
   function cpEnded(c) {
     if (!c) return true;
     if (String(c.status || "").toLowerCase() === "ended") return true;
@@ -8491,6 +8561,7 @@ $$("[data-scroll]").forEach((a) => {
     cp.taskState = {};
     cp.submitting = false;
     cp.pendingBurn = null;
+    cp.verifiedChain = "";
     const title = document.getElementById("cpTitle");
     const desc = document.getElementById("cpDesc");
     const chips = document.getElementById("cpChips");
@@ -8544,6 +8615,7 @@ $$("[data-scroll]").forEach((a) => {
         '<span class="chip-tag ' + (live ? "ok" : "") + '"><i></i>' + (live ? "Live" : (cpEnded(c) ? "Ended" : statusLabel(c.status))) + '</span>' +
         (gtdLeft !== null ? '<span class="chip-tag' + (gtdLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("GTD", c.gtdCount, c.gtdUsed) + '</span>' : "") +
         (fcfsLeft !== null ? '<span class="chip-tag' + (fcfsLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, c.fcfsUsed) + '</span>' : "") +
+        (!((Number(c.reqMin) || 0) > 0 || (Number(c.reqPoints) || 0) > 0) ? '<span class="chip-tag"><i></i>' + (Number(c.totalClaims) || 0) + ' joined</span>' : "") +
         '<span class="chip-tag"><i></i>Chain ID 4,663</span>';
     }
     if (c.xUrl) {
@@ -8568,7 +8640,7 @@ $$("[data-scroll]").forEach((a) => {
           '<p class="sub">' + (noReq ? "Paste the address or connect it. This campaign has no holding requirement — just complete the tasks below." : "Paste the address or connect it. We read the chain directly (read-only) — nothing is signed and no gas is spent.") + '</p>' +
           (chainMode === "both" ? '<div class="row" id="cpChainToggle" role="group" aria-label="Wallet network" style="margin-top:4px"><button class="btn btn-dark btn-sm on" id="cpChainEvmBtn" type="button">EVM wallet</button><button class="btn btn-ghost btn-sm" id="cpChainSolBtn" type="button">Solana wallet</button></div>' : '') +
           '<div class="verify-row">' +
-            '<input class="input mono" id="cpWallet" type="text" placeholder="' + (cp.chain === "solana" ? "Solana address (e.g. 7xKX…)" : "0x…") + '" autocomplete="off" spellcheck="false" aria-label="Wallet address">' +
+            '<input class="input mono" id="cpWallet" type="text" placeholder="' + (cp.chain === "solana" ? "Solana address (e.g. 7xKX…) — EVM 0x… also works" : "0x… or Solana address") + '" autocomplete="off" spellcheck="false" aria-label="Wallet address">' +
             '<button class="btn btn-ghost" id="cpConnectBtn" type="button"' + (cp.chain === "solana" ? " hidden" : "") + '>Connect wallet</button>' +
             '<button class="btn btn-dark" id="cpVerifyBtn" type="button">' + (noReq ? "Continue" : "Verify holdings") + '</button>' +
           '</div>' +
@@ -8730,9 +8802,13 @@ $$("[data-scroll]").forEach((a) => {
     cpMsg("cpWalletMsg", "");
     cpMsg("cpWalletWarn", "");
     const rq0 = cpReq();
-    if (rq0.chain === "solana") {
-      if (!isSolanaAddr(wallet)) { cpMsg("cpWalletMsg", "Enter a valid Solana wallet address (base58, 32–44 characters)."); if (walletEl) walletEl.focus(); return; }
-    } else if (!EVM.test(wallet)) { cpMsg("cpWalletMsg", "Enter a valid wallet address (0x + 40 hex characters)."); if (walletEl) walletEl.focus(); return; }
+    // Auto-detect the wallet type from the address (EVM 0x… or Solana base58).
+    const isSolAddr = !EVM.test(wallet) && isSolanaAddr(wallet);
+    if (isSolAddr) {
+      if (rq0.chainMode === "evm") { cpMsg("cpWalletMsg", "This campaign verifies EVM wallets only. Paste an EVM (0x…) wallet."); if (walletEl) walletEl.focus(); return; }
+    } else if (!EVM.test(wallet)) { cpMsg("cpWalletMsg", "Enter a valid EVM (0x…) or Solana wallet address."); if (walletEl) walletEl.focus(); return; }
+    else if (rq0.chainMode === "solana") { cpMsg("cpWalletMsg", "This campaign verifies Solana wallets only. Paste a Solana wallet."); if (walletEl) walletEl.focus(); return; }
+    if (cp.camp) cp.verifiedChain = isSolAddr ? "solana" : "evm";
     cpResetPanels();
     cp.verified = null;
     cp.pendingBurn = null;
@@ -8754,21 +8830,13 @@ $$("[data-scroll]").forEach((a) => {
         }
       } catch (e) { /* backend pre-check unavailable — submit will re-check */ }
 
-      const tier = cpPickTier(camp);
-      if (!tier) {
-        const box = document.getElementById("cpBlockedBox");
-        const badge = document.getElementById("cpBlockedBadge");
-        const copy = document.getElementById("cpBlockedCopy");
-        if (box) box.hidden = false;
-        if (badge) badge.textContent = "Spots are full";
-        if (copy) copy.innerHTML = "All GTD and FCFS spots for this campaign are currently claimed. If a claim is rejected or removed, a spot may open up again.";
-        return;
-      }
       const req = cpReq();
       let count = 0, points = 0;
       if (req.chain === "solana") {
-        const mints = await fetchSolanaNfts(wallet, req.solMint || "");
-        count = mints.length;
+        if (req.min > 0) {
+          const mints = await fetchSolanaNfts(wallet, req.solMint || "");
+          count = mints.length;
+        }
         points = 0;
       } else {
         if (req.min > 0) {
@@ -8781,6 +8849,16 @@ $$("[data-scroll]").forEach((a) => {
           const pts = await computeStakingPoints(wallet).catch(() => ({ points: 0 }));
           points = pts.points || 0;
         }
+      }
+      const tier = cpPickTier(camp, count);
+      if (!tier) {
+        const box = document.getElementById("cpBlockedBox");
+        const badge = document.getElementById("cpBlockedBadge");
+        const copy = document.getElementById("cpBlockedCopy");
+        if (box) box.hidden = false;
+        if (badge) badge.textContent = "Spots are full";
+        if (copy) copy.innerHTML = "All GTD and FCFS spots for this campaign are currently claimed. If a claim is rejected or removed, a spot may open up again.";
+        return;
       }
       const holdOk = req.min <= 0 || count >= req.min;
       const pointsOk = req.chain === "solana" ? true : (req.points <= 0 || points >= req.points);
@@ -8817,7 +8895,7 @@ $$("[data-scroll]").forEach((a) => {
 
       cp.verified = { wallet: wallet, count: count, points: points, tier: tier, burn: null, chain: req.chain };
       const vbox = document.getElementById("cpVerifyResult");
-      if (!anyReq) {
+      if (!anyReq || tier === "spot") {
         if (vbox) vbox.hidden = true;
         const tsN = document.getElementById("cpTaskStep");
         const hsN = document.getElementById("cpHandleStep");
@@ -8838,7 +8916,7 @@ $$("[data-scroll]").forEach((a) => {
       if (badge) { badge.textContent = cpTierLabel(tier); badge.className = "tier-badge " + tier; }
       if (addr) addr.textContent = (req.chain === "solana" ? "Solana · " : "EVM · ") + wallet;
       if (copy) {
-        let txt = "Verified on-chain. You qualify for a <b>" + (tier === "gtd" ? "guaranteed (GTD)" : "first-come (FCFS)") + "</b> spot for <b>" + esc(camp.name) + "</b>.";
+        let txt = "Verified on-chain. You qualify for a <b>" + (tier === "gtd" ? "guaranteed (GTD)" : tier === "fcfs" ? "first-come (FCFS)" : "raffle entry") + "</b> spot for <b>" + esc(camp.name) + "</b>.";
         if (req.points > 0) txt += " Staking points: <b>" + points + "</b>.";
         copy.innerHTML = txt;
       }

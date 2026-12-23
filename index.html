@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261222-27">
+<link rel="stylesheet" href="styles.css?v=20261222-30">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -39,7 +39,7 @@
 .role-ticket-row span{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .role-ticket-row input.ad-role-tickets,.role-ticket-row input.cb-role-tickets{width:64px!important;max-width:64px!important;padding:5px 7px!important;font-size:12px;text-align:center}
 </style>
-<script src="discord-init.js?v=20261222-27"></script>
+<script src="discord-init.js?v=20261222-30"></script>
 </head>
 <body id="top">
 
@@ -55,7 +55,7 @@
     <div class="ts-brand">Cloudflare Turnstile · Human verification</div>
   </div>
 </div>
-<script src="gate.js?v=20261222-27"></script>
+<script src="gate.js?v=20261222-30"></script>
 
 <!-- ===================== APP HEADER + LIVE TICKER ===================== -->
 <nav class="nav" id="nav" aria-label="Site header">
@@ -318,7 +318,7 @@
         </div>
         <div class="msg err" id="walletMsg"></div>
         <div class="msg warn" id="walletWarn"></div>
-        <div class="copy-hint" id="walletHint">Standard 0x address on Robinhood Chain. We never ask for a seed phrase or a signature.</div>
+        <div class="copy-hint" id="walletHint">Paste an EVM (0x…) or Solana wallet address — the type is detected automatically. We never ask for a seed phrase or a signature.</div>
       </div>
 
       <!-- RPC ERROR -->
@@ -480,7 +480,7 @@
       <h3>Did I get GTD, FCFS, or am I still pending?</h3>
       <p class="sub">Enter or connect your wallet to see your claim status for every project — approved GTD, approved FCFS, pending approval, or not claimed. Works for ended projects too.</p>
       <div class="verify-row">
-        <input class="input mono" id="mcWallet" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" aria-label="Wallet address for claim status">
+        <input class="input mono" id="mcWallet" type="text" placeholder="0x… or Solana address" autocomplete="off" spellcheck="false" aria-label="Wallet address for claim status">
         <button class="btn btn-dark" id="mcCheckBtn" type="button">Check status</button>
       </div>
       <div class="msg err" id="mcMsg"></div>
@@ -1483,8 +1483,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261222-27"></script>
-<script src="sw-init.js?v=20261222-27"></script>
+<script src="app.js?v=20261222-30"></script>
+<script src="sw-init.js?v=20261222-30"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
     <div class="bp-badge" id="beliefPopupBadge">✓</div>
