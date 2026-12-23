@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261222-51">
+<link rel="stylesheet" href="styles.css?v=20261222-52">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -47,7 +47,8 @@
 .ann-head-compact .eyebrow{font-size:10px}
 .ann-head-compact p{margin-top:4px!important;font-size:12.5px!important;line-height:1.45}
 .ann-wrap{padding-top:10px!important;padding-bottom:48px!important}
-@media(max-width:560px){.nav-mgr.nav-mgr-ann{display:inline-flex;padding:5px 9px;font-size:10.5px}.nav-right{gap:6px}.nav-cta{padding:7px 10px!important;font-size:10.5px!important}}
+@media(max-width:560px){.nav-right{gap:6px}.nav-cta{padding:7px 10px!important;font-size:10.5px!important}}
+@media(max-width:760px){.nav .nav-mgr.nav-mgr-ann,.nav .nav-cta.nav-cta-claim{display:none!important}}
 .nav .nav-cta.nav-cta-claim{background:var(--sienna)!important;border-color:var(--sienna)!important;color:#fff!important;box-shadow:0 6px 18px -8px rgba(185,83,42,.55)}
 .nav .nav-cta.nav-cta-claim:hover{background:var(--sienna-deep)!important;border-color:var(--sienna-deep)!important}
 .ticker-item .tk-ann{display:inline-flex;align-items:center;gap:4px}
@@ -87,7 +88,7 @@
 .ann-badge.published{background:rgba(200,255,0,.15);color:#c8ff00}
 .ann-badge.draft{background:rgba(255,255,255,.1);color:#aaa}
 </style>
-<script src="discord-init.js?v=20261222-51"></script>
+<script src="discord-init.js?v=20261222-52"></script>
 </head>
 <body id="top">
 
@@ -103,7 +104,7 @@
     <div class="ts-brand">Cloudflare Turnstile · Human verification</div>
   </div>
 </div>
-<script src="gate.js?v=20261222-51"></script>
+<script src="gate.js?v=20261222-52"></script>
 
 <!-- ===================== APP HEADER + LIVE TICKER ===================== -->
 <nav class="nav" id="nav" aria-label="Site header">
@@ -1622,6 +1623,10 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6.5v5.2c0 4.5 3.2 7.6 8 9.3 4.8-1.7 8-4.8 8-9.3V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
       <span>Manager</span>
     </a>
+    <a href="#activity" data-route="activity">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5 6 5-13L17 12h4"/></svg>
+      <span>Activity</span>
+    </a>
     <a href="#myclaims" data-route="myclaims" class="bnav-primary">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 5-6"/><path d="M20 12a8 8 0 1 1-3.5-6.6"/><path d="M20 4v5h-5"/></svg>
       <span>My Claims</span>
@@ -1629,8 +1634,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261222-51"></script>
-<script src="sw-init.js?v=20261222-51"></script>
+<script src="app.js?v=20261222-52"></script>
+<script src="sw-init.js?v=20261222-52"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
     <div class="bp-badge" id="beliefPopupBadge">✓</div>
