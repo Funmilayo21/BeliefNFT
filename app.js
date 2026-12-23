@@ -2426,6 +2426,13 @@ $$("[data-scroll]").forEach((a) => {
     C.handleStep.hidden = true;
     C.blockedBox.hidden = false;
     if (C.burnBox) C.burnBox.hidden = true;
+    try {
+      const osUrl = CONFIG.openseaUrl || "";
+      if (osUrl) {
+        const hb = document.getElementById("homeBuyBtn"); if (hb) hb.href = osUrl;
+        const fo = document.getElementById("footOpensea"); if (fo) fo.href = osUrl;
+      }
+    } catch (e) {}
     if (C.buyNftBtn) {
       const url = CONFIG.openseaUrl || "";
       C.buyNftBtn.hidden = !(badge === "Not eligible" && url);
@@ -10089,16 +10096,24 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     track.style.animationDuration = Math.max(22, Math.max(1, items.length) * 5) + "s";
   }
 
+  const TICKER_ANN_KEY = "belief_ticker_anns";
+  function applyAnnouncements(list) {
+    annItems = (list || []).slice(0, 3).map((a) => ({ id: a.id, title: a.title, publishedAt: a.publishedAt }));
+    try { localStorage.setItem(TICKER_ANN_KEY, JSON.stringify(annItems)); } catch (e) {}
+    render();
+  }
   function loadAnnouncementsForTicker() {
     if (!CONFIG.endpoint) return Promise.resolve();
     return jsonp({ action: "listAnnouncements" }).then((r) => {
-      if (r && r.ok && Array.isArray(r.announcements)) {
-        annItems = r.announcements.slice(0, 3).map((a) => ({ id: a.id, title: a.title, publishedAt: a.publishedAt }));
-        render();
-      }
+      if (r && r.ok && Array.isArray(r.announcements)) applyAnnouncements(r.announcements);
     }).catch(() => {});
   }
 
+  // Show the last known announcements instantly (then refresh from the backend).
+  try {
+    const cached = JSON.parse(localStorage.getItem(TICKER_ANN_KEY) || "[]");
+    if (Array.isArray(cached)) annItems = cached;
+  } catch (e) {}
   render();
   loadAnnouncementsForTicker();
   if (typeof loadSettings === "function") {

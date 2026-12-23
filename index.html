@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261222-46">
+<link rel="stylesheet" href="styles.css?v=20261222-48">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -47,7 +47,10 @@
 .ann-head-compact .eyebrow{font-size:10px}
 .ann-head-compact p{margin-top:4px!important;font-size:12.5px!important;line-height:1.45}
 .ann-wrap{padding-top:10px!important;padding-bottom:48px!important}
-@media(max-width:560px){.nav-mgr.nav-mgr-ann{display:inline-flex;padding:5px 9px;font-size:10.5px}}
+@media(max-width:560px){.nav-mgr.nav-mgr-ann{display:inline-flex;padding:5px 9px;font-size:10.5px}.nav-right{gap:6px}.nav-cta{padding:7px 11px!important;font-size:11px!important}}
+.quickbuy{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px;padding:12px 16px;border:1px solid var(--line);border-radius:999px;background:var(--paper-2);font-size:13px;color:var(--ink-soft)}
+.quickbuy .btn{white-space:nowrap}
+@media(max-width:560px){.quickbuy{border-radius:16px;text-align:center}}
 .ann-list{display:flex;flex-direction:column;gap:16px}
 .ann-card{background:var(--card,#fff);border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:20px 22px}
 .ann-card.hl{border-color:#c8ff00;box-shadow:0 0 0 2px rgba(200,255,0,.25)}
@@ -79,7 +82,7 @@
 .ann-badge.published{background:rgba(200,255,0,.15);color:#c8ff00}
 .ann-badge.draft{background:rgba(255,255,255,.1);color:#aaa}
 </style>
-<script src="discord-init.js?v=20261222-46"></script>
+<script src="discord-init.js?v=20261222-48"></script>
 </head>
 <body id="top">
 
@@ -95,7 +98,7 @@
     <div class="ts-brand">Cloudflare Turnstile · Human verification</div>
   </div>
 </div>
-<script src="gate.js?v=20261222-46"></script>
+<script src="gate.js?v=20261222-48"></script>
 
 <!-- ===================== APP HEADER + LIVE TICKER ===================== -->
 <nav class="nav" id="nav" aria-label="Site header">
@@ -113,6 +116,7 @@
       <a class="nav-mgr" href="#roadmap">Roadmap</a>
       <a class="nav-mgr" href="#manager">Manager</a>
       <button class="nav-wallet" id="navWalletBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Wallet menu">Connect</button>
+      <a class="nav-mgr nav-mgr-ann" href="#claim">Claim spots</a>
       <a class="nav-cta" href="#activity"><span class="dot"></span>My Activities</a>
     </div>
   </div>
@@ -164,6 +168,10 @@
       <div class="stat"><b id="statGtd">—</b><span>NFTs for GTD</span></div>
       <div class="stat"><b id="statStaked">—</b><span>NFTs staked</span></div>
       <div class="stat"><b data-count="4663">4,663</b><span>Chain ID</span></div>
+    </div>
+    <div class="quickbuy">
+      <span>Don’t hold BELIEF yet? You can buy it on OpenSea.</span>
+      <a class="btn btn-sienna btn-sm" id="homeBuyBtn" href="https://opensea.io/collection/belief-faith-identity" target="_blank" rel="noopener">Quick buy on OpenSea ↗</a>
     </div>
   </div>
 </section>
@@ -1553,6 +1561,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
       </div>
       <div class="foot-links">
         <a id="footX" href="https://x.com/ThebeliefNFT" target="_blank" rel="noopener">X / Twitter</a>
+        <a id="footOpensea" href="https://opensea.io/collection/belief-faith-identity" target="_blank" rel="noopener">Buy on OpenSea ↗</a>
         <a href="#home">Home</a>
         <a href="#claim">Claim</a>
         <a href="#stake">Stake</a>
@@ -1615,8 +1624,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261222-46"></script>
-<script src="sw-init.js?v=20261222-46"></script>
+<script src="app.js?v=20261222-48"></script>
+<script src="sw-init.js?v=20261222-48"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
     <div class="bp-badge" id="beliefPopupBadge">✓</div>
