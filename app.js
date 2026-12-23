@@ -1977,12 +1977,18 @@ $$("[data-scroll]").forEach((a) => {
     if (live.length) {
       const p0 = live[0];
       const th0 = projectThresholds(p0);
-      if (tf) tf.textContent = th0.fcfs + "+ BELIEF";
-      if (tg) tg.textContent = th0.gtd + "+ BELIEF";
-      if (fc) fc.textContent = th0.fcfs + "+ BELIEF holders · " + (p0.fcfsCap ? "capped " + p0.fcfsCap : "open spots") + (p0.fcfsPoints ? " · or " + p0.fcfsPoints + "+ points" : "");
-      if (gc2) gc2.textContent = th0.gtd + "+ BELIEF holders · " + (p0.gtdCap ? "capped " + p0.gtdCap : "open spots") + (p0.gtdPoints ? " · or " + p0.gtdPoints + "+ points" : "");
-      if (statF) statF.textContent = String(th0.fcfs);
-      if (statG) statG.textContent = String(th0.gtd);
+      const m0t = projectSpotMode(p0);
+      const hasFt = m0t === "both" || m0t === "fcfs";
+      const hasGt = m0t === "both" || m0t === "gtd";
+      if (tf) tf.textContent = hasFt ? (th0.fcfs + "+ BELIEF") : "—";
+      if (tg) tg.textContent = hasGt ? (th0.gtd + "+ BELIEF") : "—";
+      if (fc) fc.textContent = hasFt ? (th0.fcfs + "+ BELIEF holders · " + (p0.fcfsCap ? "capped " + p0.fcfsCap : "open spots") + (p0.fcfsPoints ? " · or " + p0.fcfsPoints + "+ points" : "")) : "Not offered on this campaign";
+      if (gc2) gc2.textContent = hasGt ? (th0.gtd + "+ BELIEF holders · " + (p0.gtdCap ? "capped " + p0.gtdCap : "open spots") + (p0.gtdPoints ? " · or " + p0.gtdPoints + "+ points" : "")) : "Not offered on this campaign";
+      const m0 = projectSpotMode(p0);
+      const hasF = m0 === "both" || m0 === "fcfs";
+      const hasG = m0 === "both" || m0 === "gtd";
+      if (statF) statF.textContent = hasF ? String(th0.fcfs) : "—";
+      if (statG) statG.textContent = hasG ? String(th0.gtd) : "—";
     } else {
       if (tf) tf.textContent = "FCFS";
       if (tg) tg.textContent = "GTD";
