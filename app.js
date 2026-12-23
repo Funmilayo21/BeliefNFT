@@ -949,7 +949,7 @@ async function jsonp(params, timeoutMs) {
     const res = await fetch(CONFIG.endpoint + (CONFIG.endpoint.indexOf("?") === -1 ? "?" : "&") + qs.toString(), { method: "GET", signal: ctrl.signal });
     if (!res.ok) throw new Error("Backend HTTP " + res.status);
     const txt = await res.text();
-    try { return JSON.parse(txt); } catch { throw new Error("Backend returned an unexpected response."); }
+    try { return JSON.parse(txt); } catch { var snip = String(txt || "").replace(/\s+/g, " ").slice(0, 140); throw new Error("Backend error: " + (snip || "unexpected response")); }
   } catch (e) {
     if (e && (e.name === "AbortError" || /abort/i.test(String(e.message || "")))) {
       throw new Error("The server took too long to respond (timeout after " + Math.round((timeoutMs || 20000) / 1000) + "s). Please try again.");
