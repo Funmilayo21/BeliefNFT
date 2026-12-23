@@ -1041,7 +1041,7 @@ function spotLeftLabel(kind, count, used) {
 }
 function joinedLabel(count) {
   const n = Number(count) || 0;
-  return n + (n === 1 ? " person entered" : " people entered");
+  return n + (n === 1 ? " entry" : " entries");
 }
 function endPresetOptions() {
   return [["none", "No end time"], ["1h", "1 hour"], ["12h", "12 hours"], ["1d", "1 day"], ["2d", "2 days"], ["custom", "Custom date…"]];
@@ -8445,7 +8445,7 @@ $$("[data-scroll]").forEach((a) => {
     const camp = mgrState.adminCampaign;
     const claims = mgrState.adminClaims || [];
     const sub = document.getElementById("mgrAdminSub");
-    if (sub) sub.textContent = "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " person entered" : " people entered") + " + pinned owner";
+    if (sub) sub.textContent = "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " entry" : " entries") + " + pinned owner";
     const wrap = document.getElementById("mgrAdminTable");
     wrap.innerHTML = '<div class="table-wrap mgr-claims" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
       adminOwnerRowHtml() +
@@ -10093,6 +10093,10 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     clone.setAttribute("aria-hidden", "true");
     track.appendChild(seq);
     track.appendChild(clone);
+    // Restart the marquee from the start so newly-added items (announcements) are seen.
+    track.style.animation = "none";
+    void track.offsetWidth;
+    track.style.animation = "";
     track.style.animationDuration = Math.max(22, Math.max(1, items.length) * 5) + "s";
   }
 
