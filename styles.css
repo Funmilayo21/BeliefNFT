@@ -902,7 +902,11 @@ html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + var(--safe-top)
   scrollbar-width:none;-ms-overflow-style:none;
 }
 .bnav-in::-webkit-scrollbar{display:none}
-@media(min-width:700px){.bnav-in{max-width:640px;justify-content:space-between}}
+@media(min-width:700px){
+  .bnav-in{max-width:100%;justify-content:space-between;gap:0;padding:0 14px}
+  .bnav a{flex:1 1 0;min-width:0;padding:8px 4px;font-size:11px}
+  .bnav a.bnav-primary{flex:0 0 auto;padding:8px 18px}
+}
 .bnav a{
   flex:0 0 auto;min-width:80px;position:relative;scroll-snap-align:center;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
@@ -935,7 +939,7 @@ html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + var(--safe-top)
 .bnav a.bnav-primary.on::before{display:none}
 .bnav a.bnav-primary svg{width:22px;height:22px}
 @media(max-width:359px){
-  .bnav a{min-width:72px;font-size:10.5px;padding:8px 9px 7px}
+  .bnav a{min-width:68px;font-size:10.5px;padding:8px 8px 7px}
   .bnav a svg{width:22px;height:22px}
 }
 
@@ -1293,11 +1297,12 @@ tr.owner-row td{background:rgba(169,136,78,.10);font-weight:600}
 @media(max-width:560px){.nav-mgr{display:none}}
 
 /* ---------- PWA / installed app fit (iOS + Android + desktop) ---------- */
-html,body{background:#0a0d0c;overscroll-behavior-y:none}
+html{background:var(--paper)}
+body{overscroll-behavior-y:none}
 @supports (height:100dvh){
   #view-claim.on,#view-stake.on,#view-flip.on,#view-swap.on,#view-admin.on,#view-campaigns.on,#view-manager.on,#view-campaign.on{min-height:calc(100dvh - var(--appbar-h) - var(--ticker-h) - var(--safe-top))}
 }
 @media (display-mode:standalone){
-  html,body{background:#0a0d0c}
+  html{background:var(--paper)}
   .bnav{padding-bottom:max(env(safe-area-inset-bottom,0px),6px)}
 }
