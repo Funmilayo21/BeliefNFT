@@ -11142,16 +11142,26 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
 
 /* marker-test */
 
-/* Speed layer: cache cheap read-only backend responses briefly (stale-while-fresh) */
+/* Speed layer: cache cheap read-only backend responses briefly.
+   Every write action clears these caches so fresh data shows right away. */
 (function () {
   try {
     var orig = window.jsonp;
     if (typeof orig !== "function") return;
-    var TTL = { listPublicCampaigns: 12000, listAnnouncements: 10000, getSettings: 30000, listPublicCampaigns_alt: 0 };
+    var TTL = { listPublicCampaigns: 12000, listAnnouncements: 10000, getSettings: 30000 };
+    function clearRead() {
+      try {
+        Object.keys(localStorage).forEach(function (k) { if (k.indexOf("belief_jc_") === 0) localStorage.removeItem(k); });
+      } catch (e) {}
+    }
+    window.beliefClearReadCache = clearRead;
     window.jsonp = function (params, timeoutMs) {
       var a = params && params.action;
       var ttl = TTL[a] || 0;
-      if (!ttl) return orig(params, timeoutMs);
+      if (!ttl) {
+        // Write / action call: run it, then drop cached reads.
+        return orig(params, timeoutMs).then(function (r) { clearRead(); return r; }, function (err) { clearRead(); throw err; });
+      }
       var k = "belief_jc_" + a;
       try {
         var c = JSON.parse(localStorage.getItem(k) || "null");
@@ -11161,12 +11171,6 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         try { if (r && r.ok !== false) localStorage.setItem(k, JSON.stringify({ t: Date.now(), v: r })); } catch (e2) {}
         return r;
       });
-    };
-    // Any successful write clears the read caches so fresh data shows next time.
-    window.beliefClearReadCache = function () {
-      try {
-        Object.keys(localStorage).forEach(function (k) { if (k.indexOf("belief_jc_") === 0) localStorage.removeItem(k); });
-      } catch (e) {}
     };
   } catch (e) {}
 })();
