@@ -1034,10 +1034,14 @@ function projectCardSplitHtml(p, statusLabel, statusCls, metaText, ctaText, isBu
 }
 
 function spotLeftLabel(kind, count, used) {
+  // Static tier size: the number of spots the manager is sharing (no countdown).
   const total = Number(count) || 0;
   if (total <= 0) return kind + " off";
-  const left = Math.max(0, total - (Number(used) || 0));
-  return left <= 0 ? kind + " full" : kind + " " + left + " left";
+  return kind + " " + total;
+}
+function joinedLabel(count) {
+  const n = Number(count) || 0;
+  return n + (n === 1 ? " person entered" : " people entered");
 }
 function endPresetOptions() {
   return [["none", "No end time"], ["1h", "1 hour"], ["12h", "12 hours"], ["1d", "1 day"], ["2d", "2 days"], ["custom", "Custom date…"]];
@@ -7434,8 +7438,9 @@ $$("[data-scroll]").forEach((a) => {
     }
     wrap.innerHTML = list.map((c) => {
       const logo = c.logo ? '<img class="pc-logo" src="' + esc(c.logo) + '" alt="">' : "";
-      const gtd = spotLeftLabel("GTD", c.gtdCount, c.gtdUsed) + (Number(c.gtdCount) > 0 ? " (" + (Number(c.gtdUsed) || 0) + "/" + c.gtdCount + ")" : "");
-      const fcfs = spotLeftLabel("FCFS", c.fcfsCount, c.fcfsUsed) + (Number(c.fcfsCount) > 0 ? " (" + (Number(c.fcfsUsed) || 0) + "/" + c.fcfsCount + ")" : "");
+      const gtd = spotLeftLabel("GTD", c.gtdCount, 0);
+      const fcfs = spotLeftLabel("FCFS", c.fcfsCount, 0);
+      const entered = joinedLabel(c.totalClaims);
       const st = String(c.status || "draft");
       return '<div class="mgr-card">' +
         '<div class="mgr-card-top"><div>' +
@@ -7443,7 +7448,7 @@ $$("[data-scroll]").forEach((a) => {
             '<h3>' + esc(c.name) + '</h3>' +
             '<span class="status-pill ' + esc(st) + '">' + esc(statusLabel(st)) + '</span>' +
           '</div>' +
-          '<div class="mgr-meta">#c/' + esc(c.slug) + ' · ' + gtd + ' · ' + fcfs + (c.endAt ? ' · ends ' + esc(shortDate(c.endAt)) : '') + '</div>' +
+          '<div class="mgr-meta">#c/' + esc(c.slug) + ' · ' + gtd + ' · ' + fcfs + ' · ' + entered + (c.endAt ? ' · ends ' + esc(shortDate(c.endAt)) : '') + '</div>' +
           (c.discordChannelName ? '<div class="mgr-meta" style="margin-top:4px;text-transform:none;letter-spacing:0">Discord: #' + esc(c.discordChannelName) + (c.discordAnnouncedAt ? ' · posted ' + esc(shortDate(c.discordAnnouncedAt)) : ' · not posted yet') + '</div>' : '') +
           (c.description ? '<p class="sub" style="margin-top:8px">' + esc(c.description) + '</p>' : '') +
         '</div></div>' +
@@ -8433,7 +8438,7 @@ $$("[data-scroll]").forEach((a) => {
     const camp = mgrState.adminCampaign;
     const claims = mgrState.adminClaims || [];
     const sub = document.getElementById("mgrAdminSub");
-    if (sub) sub.textContent = "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, camp.gtdUsed) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, camp.fcfsUsed) + " · " + claims.length + " claim" + (claims.length === 1 ? "" : "s") + " + pinned owner";
+    if (sub) sub.textContent = "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " person entered" : " people entered") + " + pinned owner";
     const wrap = document.getElementById("mgrAdminTable");
     wrap.innerHTML = '<div class="table-wrap mgr-claims" style="margin-top:18px"><table><thead><tr><th>Time</th><th>Wallet</th><th>X handle</th><th>Discord</th><th>Tier</th><th>Status</th><th>Tasks / tagged</th><th>Actions</th></tr></thead><tbody>' +
       adminOwnerRowHtml() +
@@ -8657,9 +8662,9 @@ $$("[data-scroll]").forEach((a) => {
     if (chips) {
       chips.innerHTML =
         '<span class="chip-tag ' + (live ? "ok" : "") + '"><i></i>' + (live ? "Live" : (cpEnded(c) ? "Ended" : statusLabel(c.status))) + '</span>' +
-        (gtdLeft !== null ? '<span class="chip-tag' + (gtdLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("GTD", c.gtdCount, c.gtdUsed) + '</span>' : "") +
-        (fcfsLeft !== null ? '<span class="chip-tag' + (fcfsLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, c.fcfsUsed) + '</span>' : "") +
-        (!((Number(c.reqMin) || 0) > 0 || (Number(c.reqPoints) || 0) > 0) ? '<span class="chip-tag"><i></i>' + (Number(c.totalClaims) || 0) + ' joined</span>' : "") +
+        (gtdLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("GTD", c.gtdCount, 0) + '</span>' : "") +
+        (fcfsLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, 0) + '</span>' : "") +
+        '<span class="chip-tag"><i></i>' + joinedLabel(c.totalClaims) + '</span>' +
         '<span class="chip-tag"><i></i>Chain ID 4,663</span>';
     }
     if (c.xUrl) {
@@ -9380,8 +9385,9 @@ $$("[data-scroll]").forEach((a) => {
           if (chips) {
             chips.innerHTML =
               '<span class="chip-tag ' + (live ? "ok" : "") + '"><i></i>' + (live ? "Live" : (cpEnded(c) ? "Ended" : statusLabel(c.status))) + '</span>' +
-              (gtdLeft !== null ? '<span class="chip-tag' + (gtdLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("GTD", c.gtdCount, c.gtdUsed) + '</span>' : "") +
-              (fcfsLeft !== null ? '<span class="chip-tag' + (fcfsLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, c.fcfsUsed) + '</span>' : "") +
+              (gtdLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("GTD", c.gtdCount, 0) + '</span>' : "") +
+              (fcfsLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, 0) + '</span>' : "") +
+              '<span class="chip-tag"><i></i>' + joinedLabel(c.totalClaims) + '</span>' +
               '<span class="chip-tag"><i></i>Chain ID 4,663</span>';
             if (c.xUrl) chips.innerHTML += '<a class="chip" href="' + esc(c.xUrl) + '" target="_blank" rel="noopener">Campaign on X ↗</a>';
           }
@@ -9462,8 +9468,9 @@ $$("[data-scroll]").forEach((a) => {
       (c.description ? '<p class="camp-desc">' + esc(c.description) + '</p>' : '') +
       '<div class="camp-meta">' +
         '<span class="chip-tag ' + (live ? "ok" : "") + '"><i></i>' + (live ? "Live" : (campEnded(c) ? "Ended" : statusLabel(c.status))) + '</span>' +
-        (gtdLeft !== null ? '<span class="chip-tag' + (gtdLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("GTD", c.gtdCount, c.gtdUsed) + '</span>' : "") +
-        (fcfsLeft !== null ? '<span class="chip-tag' + (fcfsLeft <= 0 ? " full" : "") + '"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, c.fcfsUsed) + '</span>' : "") +
+        (gtdLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("GTD", c.gtdCount, 0) + '</span>' : "") +
+        (fcfsLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, 0) + '</span>' : "") +
+        '<span class="chip-tag"><i></i>' + joinedLabel(c.totalClaims) + '</span>' +
         (endTxt ? '<span class="chip-tag"><i></i>' + esc(endTxt) + '</span>' : "") +
       '</div>' +
       '<div class="camp-foot">' +
@@ -9976,8 +9983,11 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   if (!track || !strip) return;
   let lastSig = "";
 
+  let annItems = [];
   function buildItems(st) {
     const items = [];
+    // Latest announcements first in the ticker (click opens the announcement).
+    annItems.forEach((a) => items.push({ ann: a }));
     const list = normalizeProjects((st && st.projects) || []);
     const claims = localClaims().filter((c) => c && c.status !== "removed" && (c.xHandle || c.handle));
     claims.sort((a, b) => String(b.timestamp || b.ts || "").localeCompare(String(a.timestamp || a.ts || "")));
@@ -10030,7 +10040,34 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         const dot = document.createElement("span");
         dot.className = "tk-dot";
         row.appendChild(dot);
-        if (it.handle) {
+        if (it.ann) {
+          const a = it.ann;
+          const link = document.createElement("a");
+          link.href = "#announcements?id=" + encodeURIComponent(a.id);
+          link.className = "tk-ann";
+          link.style.color = "inherit";
+          link.style.textDecoration = "none";
+          const tag = document.createElement("b");
+          tag.textContent = "Announcement";
+          link.appendChild(tag);
+          const mid = document.createElement("span");
+          mid.textContent = " · " + String(a.title || "");
+          link.appendChild(mid);
+          if (a.publishedAt) {
+            const when = document.createElement("span");
+            when.className = "tk-ann-date";
+            try { when.textContent = " · " + new Date(a.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }); } catch (e) {}
+            link.appendChild(when);
+          }
+          const nw = document.createElement("span");
+          nw.className = "tk-live";
+          nw.textContent = " NEW";
+          link.appendChild(nw);
+          link.addEventListener("click", () => {
+            try { location.hash = "#announcements?id=" + encodeURIComponent(a.id); } catch (e) {}
+          });
+          row.appendChild(link);
+        } else if (it.handle) {
           const h = document.createElement("b"); h.textContent = it.handle; row.appendChild(h);
           const mid = document.createElement("span"); mid.textContent = "claimed"; row.appendChild(mid);
           const pn = document.createElement("b"); pn.textContent = it.proj; row.appendChild(pn);
@@ -10052,13 +10089,25 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     track.style.animationDuration = Math.max(22, Math.max(1, items.length) * 5) + "s";
   }
 
+  function loadAnnouncementsForTicker() {
+    if (!CONFIG.endpoint) return Promise.resolve();
+    return jsonp({ action: "listAnnouncements" }).then((r) => {
+      if (r && r.ok && Array.isArray(r.announcements)) {
+        annItems = r.announcements.slice(0, 3).map((a) => ({ id: a.id, title: a.title, publishedAt: a.publishedAt }));
+        render();
+      }
+    }).catch(() => {});
+  }
+
   render();
+  loadAnnouncementsForTicker();
   if (typeof loadSettings === "function") {
     Promise.resolve().then(() => loadSettings()).then(render).catch(() => {});
   }
   window.addEventListener("focus", render);
   window.addEventListener("storage", render);
   setInterval(render, 15000);
+  setInterval(loadAnnouncementsForTicker, 60000);
 })();
 
 
