@@ -810,8 +810,10 @@ html.belief-gate-locked body > *:not(#turnstileGate):not(script){pointer-events:
   --ticker-h:34px;
   --bnav-h:64px;
   --bnav-bg:#0a0d0c;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
 }
-html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + 14px)}
+html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + var(--safe-top) + 14px)}
 .nav,
 .nav.over,
 .nav.scrolled{
@@ -820,6 +822,7 @@ html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + 14px)}
   border-bottom:1px solid rgba(245,239,227,.10)!important;
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
 }
+.nav{padding-top:var(--safe-top)}
 .nav-in{height:var(--appbar-h);gap:12px}
 .nav .brand{gap:9px;min-width:0}
 .nav .brand-mark{width:30px;height:30px;border-color:rgba(246,241,230,.4)!important}
@@ -846,7 +849,7 @@ html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + 14px)}
 
 /* ---------- live activity ticker ---------- */
 .ticker{
-  position:fixed;top:var(--appbar-h);left:0;right:0;z-index:59;
+  position:fixed;top:calc(var(--appbar-h) + var(--safe-top));left:0;right:0;z-index:59;
   height:var(--ticker-h);display:flex;align-items:center;
   background:#0e1412;border-bottom:1px solid rgba(245,239,227,.10);
   color:rgba(246,241,230,.80);font-family:var(--body);font-size:11.5px;
@@ -887,7 +890,7 @@ html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + 14px)}
 .bnav{
   position:fixed;left:0;right:0;bottom:0;z-index:70;
   background:rgba(10,13,12,.98);border-top:1px solid rgba(245,239,227,.12);
-  padding-bottom:env(safe-area-inset-bottom,0px);
+  padding-bottom:var(--safe-bottom);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   box-shadow:0 -14px 34px -22px rgba(0,0,0,.85);
 }
@@ -938,15 +941,15 @@ html{scroll-padding-top:calc(var(--appbar-h) + var(--ticker-h) + 14px)}
 
 /* ---------- content offsets for fixed bars ---------- */
 #view-claim,#view-stake,#view-flip,#view-swap,#view-admin,#view-campaigns,#view-manager,#view-campaign{
-  padding-top:calc(var(--appbar-h) + var(--ticker-h) + 18px);
-  padding-bottom:calc(24px + var(--bnav-h) + env(safe-area-inset-bottom,0px));
+  padding-top:calc(var(--appbar-h) + var(--ticker-h) + var(--safe-top) + 18px);
+  padding-bottom:calc(24px + var(--bnav-h) + var(--safe-bottom));
 }
 #view-claim > main,#view-stake > main,#view-flip > main,#view-swap > main,#view-admin > main,#view-campaigns > main,#view-manager > main,#view-campaign > main{flex:1 0 auto;width:100%}
 #view-claim > .page-head,#view-stake > .page-head,#view-flip > .page-head,#view-swap > .page-head,#view-campaigns > .page-head,#view-manager > .page-head,#view-campaign > .page-head{flex:0 0 auto}
 #view-claim.on,#view-stake.on,#view-flip.on,#view-swap.on,#view-admin.on,#view-campaigns.on,#view-manager.on,#view-campaign.on{
   display:flex !important;flex-direction:column;
-  min-height:calc(100vh - var(--appbar-h) - var(--ticker-h));
-  min-height:calc(100svh - var(--appbar-h) - var(--ticker-h));
+  min-height:calc(100vh - var(--appbar-h) - var(--ticker-h) - var(--safe-top));
+  min-height:calc(100svh - var(--appbar-h) - var(--ticker-h) - var(--safe-top));
 }
 #view-admin .gate{min-height:calc(100vh - var(--appbar-h) - var(--ticker-h) - var(--bnav-h))}
 .foot{padding-bottom:calc(34px + var(--bnav-h) + env(safe-area-inset-bottom,0px))}
@@ -1288,3 +1291,13 @@ tr.owner-row td{background:rgba(169,136,78,.10);font-weight:600}
 }
 .nav-mgr:hover{border-color:var(--lime);color:var(--lime)}
 @media(max-width:560px){.nav-mgr{display:none}}
+
+/* ---------- PWA / installed app fit (iOS + Android + desktop) ---------- */
+html,body{background:#0a0d0c;overscroll-behavior-y:none}
+@supports (height:100dvh){
+  #view-claim.on,#view-stake.on,#view-flip.on,#view-swap.on,#view-admin.on,#view-campaigns.on,#view-manager.on,#view-campaign.on{min-height:calc(100dvh - var(--appbar-h) - var(--ticker-h) - var(--safe-top))}
+}
+@media (display-mode:standalone){
+  html,body{background:#0a0d0c}
+  .bnav{padding-bottom:max(env(safe-area-inset-bottom,0px),6px)}
+}

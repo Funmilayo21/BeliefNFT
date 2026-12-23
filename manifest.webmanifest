@@ -1,15 +1,18 @@
 {
   "name": "BELIEF",
   "short_name": "BELIEF",
-  "description": "BELIEF is a 2,222-piece NFT collection on Robinhood Chain. Holders verify their BELIEF NFTs on-chain and claim a mint spot — FCFS for 5+, guaranteed for 10+.",
+  "description": "BELIEF is a 2,222-piece NFT collection on Robinhood Chain. Holders verify their BELIEF NFTs on-chain and claim a mint spot \u2014 FCFS for 5+, guaranteed for 10+.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#0a0d0c",
   "theme_color": "#0a0d0c",
-  "categories": ["finance", "lifestyle"],
+  "categories": [
+    "finance",
+    "lifestyle"
+  ],
   "icons": [
     {
       "src": "/icon-192.png",
@@ -56,6 +59,36 @@
           "type": "image/png"
         }
       ]
+    },
+    {
+      "name": "Announcements",
+      "short_name": "News",
+      "description": "Latest BELIEF announcements and updates.",
+      "url": "/#announcements",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Campaigns",
+      "short_name": "Campaigns",
+      "description": "Live BELIEF community campaigns.",
+      "url": "/#campaigns",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
   ]
 }
