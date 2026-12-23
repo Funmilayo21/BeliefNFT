@@ -1765,7 +1765,7 @@ async function sendTxLowFee(from, to, data) {
 /* ==========================================================
    Hash router + nav
    ========================================================== */
-const ROUTES = ["home", "claim", "stake", "flip", "swap", "campaigns", "roadmap", "activity", "myclaims", "admin", "manager"];
+const ROUTES = ["home", "claim", "stake", "flip", "swap", "campaigns", "announcements", "roadmap", "activity", "myclaims", "admin", "manager"];
 const ALL_VIEWS = ROUTES.concat(["campaign"]);
 let currentRoute = "";
 
@@ -1802,6 +1802,7 @@ function paintRoute(route) {
   if (route === "flip" && window.__flipOnShow) window.__flipOnShow();
   if (route === "swap" && window.__swapOnShow) window.__swapOnShow();
   if (route === "campaigns" && window.__campaignsOnShow) window.__campaignsOnShow();
+  if (route === "announcements" && window.__announcementsOnShow) window.__announcementsOnShow();
   if (route === "manager" && window.__managerOnShow) window.__managerOnShow();
   if (route === "campaign" && window.__campaignOnShow) window.__campaignOnShow(campaignSlugFromHash());
   if (route === "activity" && window.__activityOnShow) window.__activityOnShow();
@@ -7169,6 +7170,8 @@ $$("[data-scroll]").forEach((a) => {
       $("#adPanelClaims").hidden = name !== "claims";
       if ($("#adPanelFlips")) $("#adPanelFlips").hidden = name !== "flips";
       if ($("#adPanelSwaps")) $("#adPanelSwaps").hidden = name !== "swaps";
+      if ($("#adPanelAnnouncements")) $("#adPanelAnnouncements").hidden = name !== "announcements";
+      if (name === "announcements" && window.__adAnnLoad) window.__adAnnLoad();
       if (name === "claims") adLoadClaims().then(renderClaims);
       if (name === "flips") adLoadFlips().then(renderFlips);
       if (name === "swaps") adLoadSwaps().then(renderSwaps);
@@ -7281,6 +7284,7 @@ $$("[data-scroll]").forEach((a) => {
     mgrState.manager = r.manager || null;
     showApp();
     await mgrLoadCampaigns();
+    try { if (window.__mgrAnnLoad) window.__mgrAnnLoad(); } catch (e) {}
   }
   async function doLogin() {
     const email = (document.getElementById("mgrLoginEmail").value || "").trim();
@@ -9508,6 +9512,7 @@ $$("[data-scroll]").forEach((a) => {
   }
 
   window.__managerOnShow = async function () {
+    try { if (window.__mgrAnnLoad) setTimeout(function () { window.__mgrAnnLoad(); }, 50); } catch (e) {}
     const params = new URLSearchParams(location.search);
     let reset = params.get("reset") || "";
     const hq = (location.hash || "").split("?")[1];
@@ -10296,3 +10301,338 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   refreshUI();
 })();
 
+/* ==========================================================
+   Announcements: public page + reactions + admin dashboard
+   ========================================================== */
+(function () {
+  var EMOJIS = ["\u2764\uFE0F", "\uD83D\uDD25", "\uD83D\uDC4D", "\uD83D\uDE80", "\uD83D\uDE0D", "\uD83D\uDE02"];
+  var annList = [];
+  var VISITOR_KEY = "belief_visitor_id";
+  function visitorId() {
+    var v = "";
+    try { v = localStorage.getItem(VISITOR_KEY) || ""; } catch (e) {}
+    if (!v || v.length < 8) {
+      v = "v-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+      try { localStorage.setItem(VISITOR_KEY, v); } catch (e) {}
+    }
+    return v;
+  }
+  function fmtDate(v) {
+    if (!v) return "";
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    return d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function annMsg(t, kind) {
+    var el = document.getElementById("annMsg");
+    if (!el) return;
+    el.textContent = t || "";
+    el.className = "msg" + (t ? " show " + (kind || "err") : "");
+  }
+  function hashAnnId() {
+    var h = String(location.hash || "");
+    var m = /[?&]id=([^&]+)/.exec(h);
+    if (!m) return "";
+    try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+  }
+  function reactRow(a) {
+    var mine = a.myReaction || "";
+    return '<div class="ann-reacts" data-ann-reacts="' + esc(a.id) + '">' + EMOJIS.map(function (em) {
+      var c = (a.reactions && a.reactions[em]) || 0;
+      return '<button type="button" class="ann-react' + (mine === em ? " mine" : "") + '" data-ann-react="' + esc(em) + '" data-ann-id="' + esc(a.id) + '" aria-pressed="' + (mine === em ? "true" : "false") + '" aria-label="React ' + esc(em) + '">' +
+        '<span>' + em + '</span><span class="cnt">' + c + '</span></button>';
+    }).join("") + '</div>';
+  }
+  function renderAnnouncements(highlightId) {
+    var box = document.getElementById("annList");
+    if (!box) return;
+    if (!annList.length) {
+      box.innerHTML = '<div class="token-empty">No announcements yet. Check back soon.</div>';
+      return;
+    }
+    box.innerHTML = annList.map(function (a) {
+      var hl = highlightId && String(a.id) === String(highlightId);
+      return '<article class="ann-card' + (hl ? " hl" : "") + '" id="ann-' + esc(a.id) + '">' +
+        '<div class="ann-head"><h2 class="ann-title">' + esc(a.title || "") + '</h2><span class="ann-date">' + esc(fmtDate(a.publishedAt)) + '</span></div>' +
+        '<div class="ann-body">' + esc(a.content || "") + '</div>' +
+        reactRow(a) +
+      '</article>';
+    }).join("");
+    if (highlightId) {
+      var el = document.getElementById("ann-" + highlightId);
+      if (el && el.scrollIntoView) setTimeout(function () { el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
+    }
+  }
+  async function loadAnnouncements() {
+    var box = document.getElementById("annList");
+    if (box && !annList.length) box.innerHTML = '<div class="token-empty">Loading announcements…</div>';
+    annMsg("");
+    try {
+      var r = await jsonp({ action: "listAnnouncements", visitorId: visitorId() });
+      if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t load announcements.");
+      annList = r.announcements || [];
+      renderAnnouncements(hashAnnId());
+    } catch (e) {
+      if (box) box.innerHTML = '<div class="token-empty">Couldn’t load announcements. Pull to refresh or try again.</div>';
+      annMsg((e && e.message) || "Couldn’t load announcements.");
+    }
+  }
+  document.addEventListener("click", async function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest("[data-ann-react]") : null;
+    if (!btn) return;
+    var id = btn.dataset.annId, emoji = btn.dataset.annReact;
+    if (btn.disabled) return;
+    var wrap = btn.closest("[data-ann-reacts]");
+    if (wrap) wrap.querySelectorAll(".ann-react").forEach(function (b) { b.disabled = true; });
+    try {
+      var r = await jsonp({ action: "reactAnnouncement", announcementId: id, emoji: emoji, visitorId: visitorId() });
+      if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t save your reaction.");
+      var updated = r.announcement;
+      for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(id)) { annList[i] = updated; break; }
+      if (wrap) wrap.outerHTML = reactRow(updated);
+    } catch (err) {
+      annMsg((err && err.message) || "Couldn’t save your reaction.");
+      if (wrap) wrap.querySelectorAll(".ann-react").forEach(function (b) { b.disabled = false; });
+    }
+  });
+  window.__announcementsOnShow = loadAnnouncements;
+  window.__annRefresh = loadAnnouncements;
+
+  /* ---------- Admin dashboard ---------- */
+  var adAnns = [];
+  var editingId = "";
+  function adAnnMsg(t, kind) {
+    var el = document.getElementById("adAnnMsg");
+    if (!el) return;
+    el.textContent = t || "";
+    el.className = "msg" + (t ? " show " + (kind || "ok") : "");
+  }
+  function adAnnReset() {
+    editingId = "";
+    var id = document.getElementById("adAnnId"); if (id) id.value = "";
+    var t = document.getElementById("adAnnTitle"); if (t) t.value = "";
+    var c = document.getElementById("adAnnContent"); if (c) c.value = "";
+    var s = document.getElementById("adAnnStatus"); if (s) s.value = "draft";
+    adAnnMsg("");
+  }
+  function renderAdAnns() {
+    var box = document.getElementById("adAnnList");
+    if (!box) return;
+    var tabCount = document.getElementById("adAnnCountTab");
+    if (tabCount) tabCount.textContent = adAnns.length ? "(" + adAnns.length + ")" : "";
+    if (!adAnns.length) { box.innerHTML = '<span class="copy-hint">No announcements yet. Write one above and save.</span>'; return; }
+    box.innerHTML = adAnns.map(function (a) {
+      var reacts = EMOJIS.map(function (em) {
+        var c = (a.reactions && a.reactions[em]) || 0;
+        return '<span style="white-space:nowrap">' + em + ' ' + c + '</span>';
+      }).join(" &nbsp; ");
+      var st = String(a.status || "draft").toLowerCase();
+      return '<div class="ann-admin-row" data-ann-row="' + esc(a.id) + '">' +
+        '<div style="flex:1;min-width:220px">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>' + esc(a.title || "") + '</b><span class="ann-badge ' + esc(st) + '">' + esc(st) + '</span></div>' +
+          '<div class="copy-hint" style="margin-top:4px">' + esc(fmtDate(a.publishedAt || a.createdAt)) + (a.pushedAt ? " · push sent " + esc(fmtDate(a.pushedAt)) : "") + '</div>' +
+          '<div class="copy-hint" style="margin-top:4px">Reactions: ' + reacts + ' · total ' + (a.totalReactions || 0) + '</div>' +
+        '</div>' +
+        '<div class="row-actions">' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-ann-edit="' + esc(a.id) + '">Edit</button>' +
+          (st === "published" ? '' : '<button class="btn btn-sienna btn-sm" type="button" data-ann-publish="' + esc(a.id) + '">Publish</button>') +
+          '<button class="btn btn-ghost btn-sm" type="button" data-ann-del="' + esc(a.id) + '">Delete</button>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+  }
+  async function adAnnLoad() {
+    var box = document.getElementById("adAnnList");
+    if (box && !adAnns.length) box.innerHTML = '<span class="copy-hint">Loading…</span>';
+    try {
+      var r = await adminApi({ action: "adminListAnnouncements" });
+      if (!r || !r.ok) { adAnnMsg((r && r.error) || "Couldn’t load announcements.", "err"); return; }
+      adAnns = r.announcements || [];
+      renderAdAnns();
+    } catch (e) { adAnnMsg((e && e.message) || "Couldn’t load announcements.", "err"); }
+  }
+  async function adAnnSave() {
+    var title = (document.getElementById("adAnnTitle").value || "").trim();
+    var content = (document.getElementById("adAnnContent").value || "").trim();
+    var status = document.getElementById("adAnnStatus").value || "draft";
+    if (!title) { adAnnMsg("Title is required.", "err"); return; }
+    if (!content) { adAnnMsg("Content is required.", "err"); return; }
+    var btn = document.getElementById("adAnnSaveBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
+    try {
+      var payload = { action: "adminSaveAnnouncement", id: editingId || "", announcement: { title: title, content: content, status: status } };
+      var r = await adminApi(payload);
+      if (!r || !r.ok) { adAnnMsg((r && r.error) || "Couldn’t save the announcement.", "err"); return; }
+      var msg = r.push && r.push.ok ? ("Saved and published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : (status === "published" ? "Saved and published." : "Saved as draft.");
+      adAnnReset();
+      adAnnMsg(msg, "ok");
+      await adAnnLoad();
+    } catch (e) { adAnnMsg((e && e.message) || "Couldn’t save the announcement.", "err"); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = "Save announcement"; } }
+  }
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var edit = t.closest("[data-ann-edit]");
+    if (edit) {
+      var a = adAnns.find(function (x) { return String(x.id) === edit.dataset.annEdit; });
+      if (!a) return;
+      editingId = a.id;
+      document.getElementById("adAnnId").value = a.id;
+      document.getElementById("adAnnTitle").value = a.title || "";
+      document.getElementById("adAnnContent").value = a.content || "";
+      document.getElementById("adAnnStatus").value = String(a.status || "draft").toLowerCase() === "published" ? "published" : "draft";
+      adAnnMsg("Editing — make changes and press Save announcement.", "ok");
+      return;
+    }
+    var pub = t.closest("[data-ann-publish]");
+    if (pub) {
+      var a2 = adAnns.find(function (x) { return String(x.id) === pub.dataset.annPublish; });
+      if (!a2) return;
+      pub.disabled = true; pub.textContent = "Publishing…";
+      try {
+        var r = await adminApi({ action: "adminSaveAnnouncement", id: a2.id, announcement: { title: a2.title, content: a2.content, status: "published" } });
+        if (r && r.ok) adAnnMsg(r.push && r.push.ok ? ("Published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : "Published.", "ok");
+        else adAnnMsg((r && r.error) || "Couldn’t publish.", "err");
+        await adAnnLoad();
+      } catch (err) { adAnnMsg((err && err.message) || "Couldn’t publish.", "err"); }
+      finally { pub.disabled = false; pub.textContent = "Publish"; }
+      return;
+    }
+    var del = t.closest("[data-ann-del]");
+    if (del) {
+      if (!window.confirm("Delete this announcement? Its reactions will also be removed.")) return;
+      del.disabled = true; del.textContent = "Deleting…";
+      try {
+        var rd = await adminApi({ action: "adminDeleteAnnouncement", id: del.dataset.annDel });
+        if (rd && rd.ok) { adAnnMsg("Announcement deleted.", "ok"); if (editingId === del.dataset.annDel) adAnnReset(); }
+        else adAnnMsg((rd && rd.error) || "Couldn’t delete.", "err");
+        await adAnnLoad();
+      } catch (err) { adAnnMsg((err && err.message) || "Couldn’t delete.", "err"); }
+      return;
+    }
+    if (t.id === "adAnnSaveBtn") adAnnSave();
+    else if (t.id === "adAnnNewBtn") adAnnReset();
+    else if (t.id === "adAnnRefreshBtn") adAnnLoad();
+  });
+  window.__adAnnLoad = adAnnLoad;
+})();
+
+/* Manager announcements (reuses the announcements backend) */
+(function () {
+  var EMOJIS = ["\u2764\uFE0F", "\uD83D\uDD25", "\uD83D\uDC4D", "\uD83D\uDE80", "\uD83D\uDE0D", "\uD83D\uDE02"];
+  var list = [];
+  var editingId = "";
+  function msg(t, kind) {
+    var el = document.getElementById("mgAnnMsg");
+    if (!el) return;
+    el.textContent = t || "";
+    el.className = "msg" + (t ? " show " + (kind || "ok") : "");
+  }
+  function fmt(v) {
+    if (!v) return "";
+    var d = new Date(v);
+    return isNaN(d.getTime()) ? String(v) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function reset() {
+    editingId = "";
+    var t = document.getElementById("mgAnnTitle"); if (t) t.value = "";
+    var c = document.getElementById("mgAnnContent"); if (c) c.value = "";
+    var s = document.getElementById("mgAnnStatus"); if (s) s.value = "draft";
+    msg("");
+  }
+  function render() {
+    var box = document.getElementById("mgAnnList");
+    if (!box) return;
+    if (!list.length) { box.innerHTML = '<span class="copy-hint">No announcements yet. Write one above and save.</span>'; return; }
+    box.innerHTML = list.map(function (a) {
+      var reacts = EMOJIS.map(function (em) { return '<span style="white-space:nowrap">' + em + ' ' + (((a.reactions || {})[em]) || 0) + '</span>'; }).join(" &nbsp; ");
+      var st = String(a.status || "draft").toLowerCase();
+      return '<div class="ann-admin-row" data-mgann-row="' + esc(a.id) + '">' +
+        '<div style="flex:1;min-width:220px">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>' + esc(a.title || "") + '</b><span class="ann-badge ' + esc(st) + '">' + esc(st) + '</span></div>' +
+          '<div class="copy-hint" style="margin-top:4px">' + esc(fmt(a.publishedAt || a.createdAt)) + (a.pushedAt ? " · push sent " + esc(fmt(a.pushedAt)) : "") + '</div>' +
+          '<div class="copy-hint" style="margin-top:4px">Reactions: ' + reacts + ' · total ' + (a.totalReactions || 0) + '</div>' +
+        '</div>' +
+        '<div class="row-actions">' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-mgann-edit="' + esc(a.id) + '">Edit</button>' +
+          (st === "published" ? '' : '<button class="btn btn-sienna btn-sm" type="button" data-mgann-publish="' + esc(a.id) + '">Publish</button>') +
+          '<button class="btn btn-ghost btn-sm" type="button" data-mgann-del="' + esc(a.id) + '">Delete</button>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+  }
+  async function load() {
+    var box = document.getElementById("mgAnnList");
+    if (box && !list.length) box.innerHTML = '<span class="copy-hint">Loading…</span>';
+    try {
+      var r = await mgrApi({ action: "adminListAnnouncements" });
+      if (!r || !r.ok) { msg((r && r.error) || "Couldn’t load announcements.", "err"); return; }
+      list = r.announcements || [];
+      render();
+    } catch (e) { msg((e && e.message) || "Couldn’t load announcements.", "err"); }
+  }
+  async function save() {
+    var title = (document.getElementById("mgAnnTitle").value || "").trim();
+    var content = (document.getElementById("mgAnnContent").value || "").trim();
+    var status = document.getElementById("mgAnnStatus").value || "draft";
+    if (!title) { msg("Title is required.", "err"); return; }
+    if (!content) { msg("Content is required.", "err"); return; }
+    var btn = document.getElementById("mgAnnSaveBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
+    try {
+      var r = await mgrApi({ action: "adminSaveAnnouncement", id: editingId || "", announcement: { title: title, content: content, status: status } });
+      if (!r || !r.ok) { msg((r && r.error) || "Couldn’t save the announcement.", "err"); return; }
+      var text = r.push && r.push.ok ? ("Saved and published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : (status === "published" ? "Saved and published." : "Saved as draft.");
+      reset();
+      msg(text, "ok");
+      await load();
+    } catch (e) { msg((e && e.message) || "Couldn’t save the announcement.", "err"); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = "Save announcement"; } }
+  }
+  document.addEventListener("click", async function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var edit = t.closest("[data-mgann-edit]");
+    if (edit) {
+      var a = list.find(function (x) { return String(x.id) === edit.dataset.mgannEdit; });
+      if (!a) return;
+      editingId = a.id;
+      document.getElementById("mgAnnTitle").value = a.title || "";
+      document.getElementById("mgAnnContent").value = a.content || "";
+      document.getElementById("mgAnnStatus").value = String(a.status || "draft").toLowerCase() === "published" ? "published" : "draft";
+      msg("Editing — make changes and press Save announcement.", "ok");
+      return;
+    }
+    var pub = t.closest("[data-mgann-publish]");
+    if (pub) {
+      var a2 = list.find(function (x) { return String(x.id) === pub.dataset.mgannPublish; });
+      if (!a2) return;
+      pub.disabled = true; pub.textContent = "Publishing…";
+      try {
+        var r = await mgrApi({ action: "adminSaveAnnouncement", id: a2.id, announcement: { title: a2.title, content: a2.content, status: "published" } });
+        if (r && r.ok) msg(r.push && r.push.ok ? ("Published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : "Published.", "ok");
+        else msg((r && r.error) || "Couldn’t publish.", "err");
+        await load();
+      } catch (err) { msg((err && err.message) || "Couldn’t publish.", "err"); }
+      finally { pub.disabled = false; pub.textContent = "Publish"; }
+      return;
+    }
+    var del = t.closest("[data-mgann-del]");
+    if (del) {
+      if (!window.confirm("Delete this announcement? Its reactions will also be removed.")) return;
+      del.disabled = true; del.textContent = "Deleting…";
+      try {
+        var rd = await mgrApi({ action: "adminDeleteAnnouncement", id: del.dataset.mgannDel });
+        if (rd && rd.ok) { msg("Announcement deleted.", "ok"); if (editingId === del.dataset.mgannDel) reset(); }
+        else msg((rd && rd.error) || "Couldn’t delete.", "err");
+        await load();
+      } catch (err) { msg((err && err.message) || "Couldn’t delete.", "err"); }
+      return;
+    }
+    if (t.id === "mgAnnSaveBtn") save();
+    else if (t.id === "mgAnnNewBtn") reset();
+    else if (t.id === "mgAnnRefreshBtn") load();
+  });
+  window.__mgrAnnLoad = load;
+})();

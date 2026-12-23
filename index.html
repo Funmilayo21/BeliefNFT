@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261222-31">
+<link rel="stylesheet" href="styles.css?v=20261222-33">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -39,7 +39,26 @@
 .role-ticket-row span{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .role-ticket-row input.ad-role-tickets,.role-ticket-row input.cb-role-tickets{width:64px!important;max-width:64px!important;padding:5px 7px!important;font-size:12px;text-align:center}
 </style>
-<script src="discord-init.js?v=20261222-31"></script>
+<style>
+.ann-list{display:flex;flex-direction:column;gap:16px}
+.ann-card{background:var(--card,#fff);border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:20px 22px}
+.ann-card.hl{border-color:#c8ff00;box-shadow:0 0 0 2px rgba(200,255,0,.25)}
+.ann-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ann-title{font-size:20px;font-weight:700;margin:0;line-height:1.25}
+.ann-date{font-family:var(--mono);font-size:11.5px;color:var(--ink-soft,#888);opacity:.85;white-space:nowrap}
+.ann-body{margin-top:10px;font-size:14.5px;line-height:1.6;color:var(--ink-soft,#ccc);white-space:pre-wrap;word-break:break-word}
+.ann-reacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.ann-react{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);cursor:pointer;font-size:13px;line-height:1;color:inherit}
+.ann-react:hover{border-color:rgba(200,255,0,.5)}
+.ann-react.mine{border-color:#c8ff00;background:rgba(200,255,0,.12)}
+.ann-react .cnt{font-family:var(--mono);font-size:12px;min-width:10px;text-align:center}
+.ann-react:disabled{opacity:.6;cursor:default}
+.ann-admin-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.ann-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+.ann-badge.published{background:rgba(200,255,0,.15);color:#c8ff00}
+.ann-badge.draft{background:rgba(255,255,255,.1);color:#aaa}
+</style>
+<script src="discord-init.js?v=20261222-33"></script>
 </head>
 <body id="top">
 
@@ -55,7 +74,7 @@
     <div class="ts-brand">Cloudflare Turnstile · Human verification</div>
   </div>
 </div>
-<script src="gate.js?v=20261222-31"></script>
+<script src="gate.js?v=20261222-33"></script>
 
 <!-- ===================== APP HEADER + LIVE TICKER ===================== -->
 <nav class="nav" id="nav" aria-label="Site header">
@@ -68,6 +87,7 @@
       <span class="nav-chain"><i></i>Robinhood Chain · 4663</span>
       <button class="nav-sound" id="navSoundBtn" type="button" aria-label="Toggle sound" title="Sound on/off"><span class="nav-sound-ico">🔊</span></button>
       <button class="nav-sound" id="navBellBtn" type="button" aria-label="Notifications" title="Notifications — get alerted when a campaign goes live"><span class="nav-bell-ico">🔔</span></button>
+      <a class="nav-mgr" href="#announcements">Announcements</a>
       <a class="nav-mgr" href="#campaigns">Campaigns</a>
       <a class="nav-mgr" href="#roadmap">Roadmap</a>
       <a class="nav-mgr" href="#manager">Manager</a>
@@ -832,6 +852,21 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </main>
 </div>
 
+<!-- ===================== ANNOUNCEMENTS VIEW ===================== -->
+<div class="view" id="view-announcements">
+  <header class="page-head">
+    <div class="wrap">
+      <span class="eyebrow">News &amp; updates</span>
+      <h1>Announce<em>ments.</em></h1>
+      <p class="lede">Official BELIEF updates — new campaigns, mints and community news. Everyone can read and react; no wallet or account needed.</p>
+    </div>
+  </header>
+  <section class="wrap" style="padding-bottom:60px">
+    <div id="annList" class="ann-list"><div class="token-empty">Loading announcements…</div></div>
+    <div class="msg err" id="annMsg"></div>
+  </section>
+</div>
+
 <!-- ===================== PUBLIC CAMPAIGNS LIST VIEW ===================== -->
 <div class="view" id="view-campaigns">
   <header class="page-head">
@@ -926,6 +961,24 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
       <div class="msg" id="mgrMsg"></div>
       <div id="mgrListView">
         <div id="mgrList" class="mgr-list"></div>
+        <div class="card" id="mgrAnnCard" style="margin-top:22px">
+          <div class="card-head"><span>Announcements</span><span class="pct">Publish to the site</span></div>
+          <div class="card-body">
+            <p class="sub">Write an update for the public Announcements page. Publishing sends a push notification to everyone who enabled notifications (once per announcement).</p>
+            <div class="form-grid" style="margin-top:12px">
+              <div class="field" style="grid-column:1/-1"><label for="mgAnnTitle">Title</label><input class="input" id="mgAnnTitle" type="text" maxlength="140" placeholder="e.g. New campaign live"></div>
+              <div class="field" style="grid-column:1/-1"><label for="mgAnnContent">Content</label><textarea class="input" id="mgAnnContent" rows="4" maxlength="4000" placeholder="Write the announcement…"></textarea></div>
+              <div class="field"><label for="mgAnnStatus">Status</label><select class="input" id="mgAnnStatus"><option value="draft">Draft (not visible)</option><option value="published">Published (visible + push notification)</option></select></div>
+            </div>
+            <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
+              <button class="btn btn-sienna btn-sm" id="mgAnnSaveBtn" type="button">Save announcement</button>
+              <button class="btn btn-ghost btn-sm" id="mgAnnNewBtn" type="button">New / clear form</button>
+              <button class="btn btn-ghost btn-sm" id="mgAnnRefreshBtn" type="button">Refresh</button>
+              <span class="msg" id="mgAnnMsg" style="margin-top:0"></span>
+            </div>
+            <div id="mgAnnList" style="margin-top:14px"><span class="copy-hint">Loading…</span></div>
+          </div>
+        </div>
       </div>
       <div id="mgrBuilderView" hidden></div>
       <div id="mgrAdminView" hidden></div>
@@ -1162,6 +1215,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
         <button class="tab" data-tab="claims" type="button">Claims <span id="adClaimCountTab"></span></button>
         <button class="tab" data-tab="flips" type="button">Flips <span id="adFlipCountTab"></span></button>
         <button class="tab" data-tab="swaps" type="button">Swaps <span id="adSwapCountTab"></span></button>
+        <button class="tab" data-tab="announcements" type="button">Announcements <span id="adAnnCountTab"></span></button>
       </div>
 
       <section class="panel" id="adPanelSettings">
@@ -1409,6 +1463,31 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
           </div>
         </div>
       </section>
+
+      <section class="panel" id="adPanelAnnouncements" hidden>
+        <div class="box">
+          <div class="row-between">
+            <div>
+              <span class="eyebrow">Announcement system</span>
+              <h3 style="margin-top:10px">Announcements</h3>
+              <p class="sub">Publish updates shown on the public Announcements page. Publishing sends a push notification to everyone who enabled notifications (once per announcement).</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="adAnnRefreshBtn" type="button">Refresh</button>
+          </div>
+          <div class="form-grid" style="margin-top:14px">
+            <div class="field" style="grid-column:1/-1"><label for="adAnnTitle">Title</label><input class="input" id="adAnnTitle" type="text" maxlength="140" placeholder="e.g. New campaign live: BELIEF Genesis Mint"></div>
+            <div class="field" style="grid-column:1/-1"><label for="adAnnContent">Content</label><textarea class="input" id="adAnnContent" rows="5" maxlength="4000" placeholder="Write the announcement…"></textarea></div>
+            <div class="field"><label for="adAnnStatus">Status</label><select class="input" id="adAnnStatus"><option value="draft">Draft (not visible)</option><option value="published">Published (visible + push notification)</option></select></div>
+          </div>
+          <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
+            <button class="btn btn-sienna btn-sm" id="adAnnSaveBtn" type="button">Save announcement</button>
+            <button class="btn btn-ghost btn-sm" id="adAnnNewBtn" type="button">New / clear form</button>
+            <span class="msg" id="adAnnMsg" style="margin-top:0"></span>
+          </div>
+          <input type="hidden" id="adAnnId" value="">
+          <div id="adAnnList" style="margin-top:16px"><span class="copy-hint">Loading…</span></div>
+        </div>
+      </section>
     </main>
   </div>
 </div>
@@ -1483,8 +1562,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261222-31"></script>
-<script src="sw-init.js?v=20261222-31"></script>
+<script src="app.js?v=20261222-33"></script>
+<script src="sw-init.js?v=20261222-33"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
     <div class="bp-badge" id="beliefPopupBadge">✓</div>
