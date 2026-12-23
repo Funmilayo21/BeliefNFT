@@ -842,7 +842,7 @@ async function solRpc(method, params, timeout) {
       } catch (e) { lastErr = e; }
       finally { clearTimeout(timer); }
     }
-    if (round === 0) await new Promise((r) => setTimeout(r, 700));
+    if (round === 0) await new Promise((r) => setTimeout(r, 300));
   }
   throw lastErr || new Error("Solana RPC unavailable");
 }
@@ -1786,9 +1786,30 @@ function routeFromHash() {
 }
 
 function paintRoute(route) {
+  // Animate the view that was showing out briefly (skip on first paint / reduced motion).
+  const prevRoute = window.__lastPaintedRoute || "";
+  window.__lastPaintedRoute = route;
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (prevRoute && prevRoute !== route && !reduce) {
+    const oldV = $("#view-" + prevRoute);
+    if (oldV && oldV.classList.contains("on")) {
+      oldV.classList.remove("on");
+      oldV.classList.add("view-leaving");
+      setTimeout(() => oldV.classList.remove("view-leaving"), 110);
+    }
+  }
   ALL_VIEWS.forEach((r) => {
     const v = $("#view-" + r);
-    if (v) v.classList.toggle("on", r === route);
+    if (!v) return;
+    if (r === route) {
+      // restart the entry animation on every navigation
+      v.classList.remove("view-leaving");
+      v.classList.remove("on");
+      void v.offsetWidth;
+      v.classList.add("on");
+    } else if (!v.classList.contains("view-leaving")) {
+      v.classList.remove("on");
+    }
   });
   $$(".nav-links a, .bnav a[data-route]").forEach((a) => {
     const on = a.dataset.route === route;
@@ -6036,7 +6057,7 @@ $$("[data-scroll]").forEach((a) => {
     adMsg("Saving to Apps Script…", "ok");
     try {
       await postToBackend({ action: "saveSettings", token: adminToken(), settings: s });
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => setTimeout(r, 350));
       let ok = false;
       try {
         const r = await jsonp({ action: "getSettings" });
@@ -6145,7 +6166,7 @@ $$("[data-scroll]").forEach((a) => {
         if (!CONFIG.endpoint) { adMsg("Marked " + tier.toUpperCase() + " (local demo mode).", "ok"); return; }
         try {
           await postToBackend({ action: "updateClaim", token: adminToken(), wallet: wallet, project: project || c.project || "belief", id: claimId || c.claimId || "", status: c.status, tier: tier });
-          await new Promise((r) => setTimeout(r, 700));
+          await new Promise((r) => setTimeout(r, 300));
           await adLoadClaims();
           renderClaims();
           adMsg("Marked " + tier.toUpperCase() + ".", "ok");
@@ -6220,7 +6241,7 @@ $$("[data-scroll]").forEach((a) => {
     }
     try {
       await postToBackend({ action: "updateClaim", token: adminToken(), wallet: wallet, project: project || (c && c.project) || "belief", id: claimId || (c && c.claimId) || "", status: status });
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => setTimeout(r, 350));
       await adLoadClaims();
       renderClaims();
       adMsg("Claim marked " + status + ".", "ok");
@@ -6454,7 +6475,7 @@ $$("[data-scroll]").forEach((a) => {
       if (loadGuilds !== false) {
         let r = bundle.guildsRes || await adminApi({ action: "adminDiscordGuilds" });
         if (!r || !r.ok || !(r.guilds && r.guilds.length)) {
-          await new Promise((res) => setTimeout(res, 600));
+          await new Promise((res) => setTimeout(res, 300));
           const b2 = await adminApi({ action: "panelDiscordBundle", panelRole: "admin", guildId: "" });
           const r2 = b2 && b2.guildsRes;
           if (r2 && r2.ok && r2.guilds && r2.guilds.length) r = r2;
@@ -6612,7 +6633,7 @@ $$("[data-scroll]").forEach((a) => {
       for (let attempt = 0; attempt < 8; attempt++) {
         await adRefreshDiscordConnection(true);
         if (_adDiscordGuilds.length) break;
-        await new Promise((r) => setTimeout(r, 800));
+        await new Promise((r) => setTimeout(r, 350));
       }
       adDiscordMsg(_adDiscordGuilds.length ? "Discord connected." : "Discord connected — press Refresh if servers don’t appear.", _adDiscordGuilds.length ? "ok" : "warn");
     } catch (e) { adDiscordMsg((e && e.message) || "Discord connection failed.", "err"); }
@@ -6728,7 +6749,7 @@ $$("[data-scroll]").forEach((a) => {
   if ($("#adRaffleCopyBtn")) $("#adRaffleCopyBtn").addEventListener("click", async () => {
     const txt = _adRaffleLast.map((w) => (w.xHandle || "—") + " · " + w.wallet).join("\n");
     if (!txt) return;
-    try { await navigator.clipboard.writeText(txt); $("#adRaffleCopyBtn").textContent = "Copied!"; setTimeout(() => { $("#adRaffleCopyBtn").textContent = "Copy winners"; }, 1200); }
+    try { await navigator.clipboard.writeText(txt); $("#adRaffleCopyBtn").textContent = "Copied!"; setTimeout(() => { $("#adRaffleCopyBtn").textContent = "Copy winners"; }, 800); }
     catch (e) { window.prompt("Copy winners:", txt); }
   });
   if ($("#adDiscordGenInvite")) $("#adDiscordGenInvite").addEventListener("click", async () => {
@@ -6749,7 +6770,7 @@ $$("[data-scroll]").forEach((a) => {
     const out = $("#adDiscordInviteOut");
     const v = (out && out.value) || "";
     if (!v) return;
-    try { await navigator.clipboard.writeText(v); $("#adDiscordCopyInvite").textContent = "Copied!"; setTimeout(() => { $("#adDiscordCopyInvite").textContent = "Copy"; }, 1200); }
+    try { await navigator.clipboard.writeText(v); $("#adDiscordCopyInvite").textContent = "Copied!"; setTimeout(() => { $("#adDiscordCopyInvite").textContent = "Copy"; }, 800); }
     catch (e) { try { out.select(); document.execCommand("copy"); } catch (e2) {} }
   });
   if ($("#adPushTestBtn")) $("#adPushTestBtn").addEventListener("click", async () => {
@@ -6862,7 +6883,7 @@ $$("[data-scroll]").forEach((a) => {
   if ($("#adDiscordCopyRedirect")) $("#adDiscordCopyRedirect").addEventListener("click", async () => {
     const el = $("#adDiscordRedirect");
     if (!el || !el.value) return;
-    try { await navigator.clipboard.writeText(el.value); $("#adDiscordCopyRedirect").textContent = "Copied!"; setTimeout(() => { $("#adDiscordCopyRedirect").textContent = "Copy"; }, 1200); }
+    try { await navigator.clipboard.writeText(el.value); $("#adDiscordCopyRedirect").textContent = "Copied!"; setTimeout(() => { $("#adDiscordCopyRedirect").textContent = "Copy"; }, 800); }
     catch (e) { el.select(); try { document.execCommand("copy"); } catch (e2) {} }
   });
   $("#adUnlockBtn").addEventListener("click", tryUnlock);
@@ -7442,7 +7463,7 @@ $$("[data-scroll]").forEach((a) => {
     wrap.querySelectorAll("[data-mgr-claims]").forEach((b) => b.addEventListener("click", () => openAdmin(b.dataset.mgrClaims)));
     wrap.querySelectorAll("[data-mgr-copy]").forEach((b) => b.addEventListener("click", async () => {
       const url = location.origin + "/#c/" + b.dataset.mgrCopy;
-      try { await navigator.clipboard.writeText(url); b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy link"; }, 1200); }
+      try { await navigator.clipboard.writeText(url); b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy link"; }, 800); }
       catch (e) { window.prompt("Copy campaign link:", url); }
     }));
     wrap.querySelectorAll("[data-mgr-del]").forEach((b) => b.addEventListener("click", async () => {
@@ -7881,7 +7902,7 @@ $$("[data-scroll]").forEach((a) => {
       try {
         let r = (bundle && bundle.guildsRes) || await mgrApi({ action: "managerDiscordGuilds" });
         if (!r || !r.ok || !(r.guilds && r.guilds.length)) {
-          await new Promise((res) => setTimeout(res, 600));
+          await new Promise((res) => setTimeout(res, 300));
           const b2 = await mgrApi({ action: "panelDiscordBundle", panelRole: "manager", guildId: "" });
           const r2 = b2 && b2.guildsRes;
           if (r2 && r2.ok && r2.guilds && r2.guilds.length) r = r2;
@@ -7991,7 +8012,7 @@ $$("[data-scroll]").forEach((a) => {
         for (let attempt = 0; attempt < 8; attempt++) {
           await cbRefreshConnection(true);
           if (_cbGuilds.length) break;
-          await new Promise((r) => setTimeout(r, 800));
+          await new Promise((r) => setTimeout(r, 350));
         }
         if (!_cbGuilds.length) cbDiscordMsg("Connected, but no servers loaded yet — press Refresh servers.", "warn");
         return;
@@ -8018,7 +8039,7 @@ $$("[data-scroll]").forEach((a) => {
       const out = document.getElementById("cbDiscordInviteOut");
       const v = (out && out.value) || "";
       if (!v) return;
-      try { await navigator.clipboard.writeText(v); copyInv.textContent = "Copied!"; setTimeout(() => { copyInv.textContent = "Copy"; }, 1200); }
+      try { await navigator.clipboard.writeText(v); copyInv.textContent = "Copied!"; setTimeout(() => { copyInv.textContent = "Copy"; }, 800); }
       catch (e) { try { out.select(); document.execCommand("copy"); } catch (e2) {} }
     });
     const discBtn = document.getElementById("cbDiscordDisconnectBtn");
@@ -8327,7 +8348,7 @@ $$("[data-scroll]").forEach((a) => {
     document.getElementById("mgrRaffleCopyBtn").addEventListener("click", async () => {
       const txt = "X handle\tWallet\tDiscord\n" + _mgrRaffleLast.map((w) => (w.xHandle || "") + "\t" + String(w.wallet || "") + "\t" + (w.discordUsername ? "@" + w.discordUsername : "")).join("\n");
       if (!txt) return;
-      try { await navigator.clipboard.writeText(txt); document.getElementById("mgrRaffleCopyBtn").textContent = "Copied!"; setTimeout(() => { document.getElementById("mgrRaffleCopyBtn").textContent = "Copy winners"; }, 1200); }
+      try { await navigator.clipboard.writeText(txt); document.getElementById("mgrRaffleCopyBtn").textContent = "Copied!"; setTimeout(() => { document.getElementById("mgrRaffleCopyBtn").textContent = "Copy winners"; }, 800); }
       catch (e) { window.prompt("Copy winners:", txt); }
     });
     await loadAdminClaims();
@@ -8991,7 +9012,7 @@ $$("[data-scroll]").forEach((a) => {
         hashes.push(h);
         let done = false;
         for (let k = 0; k < 40 && !done; k++) {
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((r) => setTimeout(r, 900));
           try {
             const rcpt = await beliefRpc("eth_getTransactionReceipt", [h], { timeout: 4000 });
             if (rcpt && rcpt.status === "0x0") throw new Error("Burn transaction reverted on-chain.");
@@ -10183,7 +10204,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
       } catch (e2) {}
     }
-    if (btn) { const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => { btn.textContent = old; }, 1200); }
+    if (btn) { const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => { btn.textContent = old; }, 800); }
   }
 
   async function connectEntry(entry) {
