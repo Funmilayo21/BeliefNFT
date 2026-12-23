@@ -7274,6 +7274,7 @@ $$("[data-scroll]").forEach((a) => {
     }
     return r || { ok: false, error: "Empty response from server." };
   }
+  try { window.__mgrApi = mgrApi; } catch (e) {}
   function statusLabel(s) { s = String(s || "").toLowerCase(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Draft"; }
   function shortDate(v) {
     if (!v) return "";
@@ -10772,7 +10773,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     var box = document.getElementById("mgAnnList");
     if (box && !list.length) box.innerHTML = '<span class="copy-hint">Loading…</span>';
     try {
-      var r = await mgrApi({ action: "adminListAnnouncements" });
+      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready — reload and try again." }); })({ action: "adminListAnnouncements" });
       if (!r || !r.ok) { msg((r && r.error) || "Couldn’t load announcements.", "err"); return; }
       list = r.announcements || [];
       render();
@@ -10787,7 +10788,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     var btn = document.getElementById("mgAnnSaveBtn");
     if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
     try {
-      var r = await mgrApi({ action: "adminSaveAnnouncement", id: editingId || "", announcement: { title: title, content: content, status: status } });
+      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready — reload and try again." }); })({ action: "adminSaveAnnouncement", id: editingId || "", announcement: { title: title, content: content, status: status } });
       if (!r || !r.ok) { msg((r && r.error) || "Couldn’t save the announcement.", "err"); return; }
       var text = r.push && r.push.ok ? ("Saved and published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : (status === "published" ? "Saved and published." : "Saved as draft.");
       reset();
@@ -10816,7 +10817,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       if (!a2) return;
       pub.disabled = true; pub.textContent = "Publishing…";
       try {
-        var r = await mgrApi({ action: "adminSaveAnnouncement", id: a2.id, announcement: { title: a2.title, content: a2.content, status: "published" } });
+        var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready — reload and try again." }); })({ action: "adminSaveAnnouncement", id: a2.id, announcement: { title: a2.title, content: a2.content, status: "published" } });
         if (r && r.ok) msg(r.push && r.push.ok ? ("Published — notification sent to " + (r.push.sent || 0) + " device" + ((r.push.sent || 0) === 1 ? "" : "s") + ".") : "Published.", "ok");
         else msg((r && r.error) || "Couldn’t publish.", "err");
         await load();
@@ -10829,7 +10830,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       if (!window.confirm("Delete this announcement? Its reactions will also be removed.")) return;
       del.disabled = true; del.textContent = "Deleting…";
       try {
-        var rd = await mgrApi({ action: "adminDeleteAnnouncement", id: del.dataset.mgannDel });
+        var rd = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready — reload and try again." }); })({ action: "adminDeleteAnnouncement", id: del.dataset.mgannDel });
         if (rd && rd.ok) { msg("Announcement deleted.", "ok"); if (editingId === del.dataset.mgannDel) reset(); }
         else msg((rd && rd.error) || "Couldn’t delete.", "err");
         await load();
