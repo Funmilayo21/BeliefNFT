@@ -991,8 +991,32 @@ async function postBackend(params, timeoutMs) {
     throw e;
   } finally { clearTimeout(timer); }
 }
+const _backendReadCache = new Map();
+const _BACKEND_READ_TTL = {
+  adminDiscordChannels: 600000, managerDiscordChannels: 600000,
+  adminDiscordRoles: 600000, managerDiscordRoles: 600000,
+  adminDiscordGuilds: 120000, managerDiscordGuilds: 120000,
+  discordStatus: 60000
+};
+function clearBackendReadCache() {
+  _backendReadCache.clear();
+  try { if (window.beliefClearReadCache) window.beliefClearReadCache(); } catch (e) {}
+}
 async function backendAction(params, timeoutMs) {
   if (!CONFIG.endpoint) return { ok: true };
+  const act = params && params.action;
+  const ttl = _BACKEND_READ_TTL[act] || 0;
+  if (ttl) {
+    const key = act + ":" + (params.guildId || "") + ":" + (params.panelRole || "");
+    const hit = _backendReadCache.get(key);
+    if (hit && (Date.now() - hit.at) < ttl) return hit.value;
+    const val = await backendActionRaw(params, timeoutMs);
+    if (val && val.ok) _backendReadCache.set(key, { at: Date.now(), value: val });
+    return val;
+  }
+  return backendActionRaw(params, timeoutMs);
+}
+async function backendActionRaw(params, timeoutMs) {
   const done = (r) => { try { if (window.beliefClearReadCache) window.beliefClearReadCache(); } catch (e) {} return r; };
   try { return done(await postBackend(params, timeoutMs)); }
   catch (e) {
@@ -2775,17 +2799,18 @@ $$("[data-scroll]").forEach((a) => {
     } else {
       C.taskList.innerHTML = tasks.map((t, i) => {
         const isDiscord = t.type === "discord";
+        // Discord task: Connect Discord verifies server membership + required role.
         const discordVerify = isDiscord && discordOn && t.verify !== false;
-        const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
+        const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
         const link = t.url
-          ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(linkText) +
+          ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" ? ' data-tlinkopen="' + i + '"' : '') + '>' + esc(linkText) +
             ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
           : "";
         const hint = isDiscord
           ? (discordVerify
               ? "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + "."
-              : "Join the Discord server, then tick Done. (Automatic Discord verification isn’t configured for this task.)")
-          : t.type === "comment" ? "Open the post, follow the account and like + repost it, then write a comment under it. Paste the link to your comment here and press Verify — a verified comment confirms the follow, like and repost."
+              : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
+          : t.type === "comment" ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
           : t.type === "follow" ? "Open the link and follow, then tick Done."
           : t.type === "like" ? "Open the link and like the post, then tick Done."
           : t.type === "repost" ? "Open the link and repost it, then tick Done."
@@ -2816,6 +2841,17 @@ $$("[data-scroll]").forEach((a) => {
         taskState[c.dataset.tcheck] = c.checked ? { done: true, link: "" } : null;
         paintTasks();
         refreshSubmit();
+      });
+    });
+    $$("[data-tlinkopen]", C.taskList).forEach((a) => {
+      a.addEventListener("click", () => {
+        const i = a.dataset.tlinkopen;
+        setTimeout(() => {
+          const inp = $('[data-tlink="' + i + '"]', C.taskList);
+          if (inp) { try { inp.focus(); } catch (e) {} }
+          const st = $('[data-tstatus="' + i + '"]', C.taskList);
+          if (st && !st.textContent) { st.className = "task-status"; st.textContent = "Opened on X — comment there, then paste the link to your comment here."; }
+        }, 350);
       });
     });
     $$("[data-tverify]", C.taskList).forEach((btn) => {
@@ -6780,6 +6816,7 @@ $$("[data-scroll]").forEach((a) => {
       };
       const r = await adminApi(payload);
       if (r && r.ok) {
+        clearBackendReadCache();
         await adLoadDiscordSettings();
         adDiscordMsg(r.configured ? "Discord settings saved." : (r.clientId && r.hasClientSecret ? "Saved — add the missing fields to enable verification." : "Saved — add Discord Client ID and Client Secret to enable Connect Discord."), r.configured ? "ok" : "warn");
       } else {
@@ -7098,16 +7135,23 @@ $$("[data-scroll]").forEach((a) => {
       const im = new Image();
       im.onerror = () => cb(new Error("That image could not be opened."));
       im.onload = () => {
-        const scale = Math.min(1, maxPx / Math.max(im.width || 1, im.height || 1));
-        const w = Math.max(1, Math.round((im.width || 1) * scale));
-        const h = Math.max(1, Math.round((im.height || 1) * scale));
-        const cv = document.createElement("canvas");
-        cv.width = w; cv.height = h;
-        const ctx = cv.getContext("2d");
-        ctx.drawImage(im, 0, 0, w, h);
-        let out = "";
-        try { out = cv.toDataURL("image/webp", 0.82); } catch (err) { out = ""; }
-        if (!out || out.indexOf("data:image/webp") !== 0) out = cv.toDataURL("image/jpeg", 0.82);
+        const draw = (px, q) => {
+          const scale = Math.min(1, px / Math.max(im.width || 1, im.height || 1));
+          const w = Math.max(1, Math.round((im.width || 1) * scale));
+          const h = Math.max(1, Math.round((im.height || 1) * scale));
+          const cv = document.createElement("canvas");
+          cv.width = w; cv.height = h;
+          const ctx = cv.getContext("2d");
+          ctx.drawImage(im, 0, 0, w, h);
+          let out = "";
+          try { out = cv.toDataURL("image/webp", q); } catch (err) { out = ""; }
+          if (!out || out.indexOf("data:image/webp") !== 0) out = cv.toDataURL("image/jpeg", q);
+          return out;
+        };
+        // Keep the image small (under ~36 KB) so it saves even without Drive.
+        let out = draw(maxPx, 0.78);
+        if (out.length > 36000) out = draw(Math.min(maxPx, 220), 0.7);
+        if (out.length > 36000) out = draw(150, 0.62);
         cb(null, out);
       };
       im.src = fr.result;
@@ -7472,6 +7516,7 @@ $$("[data-scroll]").forEach((a) => {
     window.__mgrApi = mgrApi;
     window.__mgrToken = mgrToken;
     window.__mgrEditingCampaignId = function () { return (mgrState.editing && mgrState.editing.id) ? String(mgrState.editing.id) : ""; };
+    window.__mgrEditingCampaign = function () { return mgrState.editing || null; };
     window.__mgrMsg = function (id, text, kind) { try { mgrMsg(id, text, kind); } catch (e) {} };
   } catch (e) {}
   function statusLabel(s) { s = String(s || "").toLowerCase(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Draft"; }
@@ -7686,8 +7731,18 @@ $$("[data-scroll]").forEach((a) => {
     wrap.querySelectorAll("[data-mgr-claims]").forEach((b) => b.addEventListener("click", () => openAdmin(b.dataset.mgrClaims)));
     wrap.querySelectorAll("[data-mgr-copy]").forEach((b) => b.addEventListener("click", async () => {
       const url = location.origin + "/c/" + b.dataset.mgrCopy;
-      try { await navigator.clipboard.writeText(url); b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy link"; }, 800); }
-      catch (e) { window.prompt("Copy campaign link:", url); }
+      let copied = false;
+      try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(url); copied = true; } } catch (e) {}
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = url; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "0"; ta.style.opacity = "0";
+          document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, url.length);
+          copied = document.execCommand("copy"); ta.remove();
+        } catch (e2) { copied = false; }
+      }
+      if (copied) { b.textContent = "Copied!"; setTimeout(() => { b.textContent = "Copy link"; }, 900); }
+      else { window.prompt("Copy campaign link:", url); }
     }));
     wrap.querySelectorAll("[data-mgr-del]").forEach((b) => b.addEventListener("click", async () => {
       const c = mgrState.campaigns.find((x) => x.id === b.dataset.mgrDel);
@@ -7715,8 +7770,15 @@ $$("[data-scroll]").forEach((a) => {
   function openBuilder(c) {
     mgrState.editing = c || null;
     mgrState.tasks = c && Array.isArray(c.tasks) ? c.tasks.map((t) => Object.assign({}, t)) : [];
+    window.__mgrPostText = "";
     renderBuilder();
     showMgrView("builder");
+    // Preload the write-up so "Post to X" can open X instantly (no async before the click).
+    if (c && c.id && window.__mgrApi) {
+      window.__mgrApi({ action: "managerCampaignPostText", campaignId: c.id }).then(function (r) {
+        if (r && r.ok && r.text) window.__mgrPostText = r.text;
+      }).catch(function () {});
+    }
   }
   function renderBuilder() {
     const c = mgrState.editing || {};
@@ -8264,6 +8326,7 @@ $$("[data-scroll]").forEach((a) => {
         cbDiscordMsg("Opening Discord sign-in…", "ok");
         loadBtn.disabled = true; loadBtn.textContent = "Connecting…";
         try { Object.keys(localStorage).forEach((k) => { if (k.indexOf("belief_dc_") === 0) localStorage.removeItem(k); }); } catch (e) {}
+        clearBackendReadCache();
         let res = null;
         // Call connect immediately (no await first) so the popup opens inside the click.
         try { res = await BeliefDiscordPanel.connect(mgrApi, "manager", (m) => cbDiscordMsg(m, "ok")); }
@@ -8407,25 +8470,25 @@ $$("[data-scroll]").forEach((a) => {
     const postBtn = document.getElementById("cbDiscordPostBtn");
     if (postBtn) postBtn.addEventListener("click", async () => {
       const alsoX = !!(document.getElementById("cbAlsoX") && document.getElementById("cbAlsoX").checked);
-      // Open the X composer window synchronously inside the click (free method, no API key).
-      let xWin = null;
-      if (alsoX) { try { xWin = window.open("about:blank", "_blank", "width=560,height=680"); } catch (e0) { xWin = null; } }
+      // Open X synchronously with the prepared text (free method, no API key).
+      let xOpened = false;
+      if (alsoX) {
+        let xText = window.__mgrPostText || "";
+        if (!xText && window.__beliefClientWriteup) xText = window.__beliefClientWriteup(mgrState.editing || {});
+        if (xText && window.__beliefOpenXComposer) xOpened = window.__beliefOpenXComposer(xText);
+      }
       postBtn.disabled = true; postBtn.textContent = "Posting…";
       try {
         const r = await mgrApi({ action: "managerDiscordPostCampaign", campaignId: mgrState.editing.id });
         if (r && r.ok) {
-          cbDiscordMsg(r.message || "Posted.", "ok");
+          const okTxt = r.edited ? "Existing Discord post updated." : (r.message || "Posted.");
+          cbDiscordMsg(okTxt, "ok");
           if (r.campaign) Object.assign(mgrState.editing, r.campaign);
           cbDiscordStatusLine("Posted " + shortDate(r.campaign && r.campaign.discordAnnouncedAt));
-          if (alsoX) {
-            try {
-              const pt = await mgrApi({ action: "managerCampaignPostText", campaignId: mgrState.editing.id });
-              if (pt && pt.ok && pt.text && window.__beliefOpenXComposer) window.__beliefOpenXComposer(pt.text, xWin);
-            } catch (eX) {}
-          }
+          if (alsoX) cbDiscordMsg(okTxt + (xOpened ? " X opened — press Post on X." : " Couldn’t open X — press “Copy X post”."), "ok");
         }
-        else { if (xWin) { try { xWin.close(); } catch (e1) {} } cbDiscordMsg((r && r.error) || "Post failed.", "err"); }
-      } catch (e) { if (xWin) { try { xWin.close(); } catch (e2) {} } cbDiscordMsg((e && e.message) || "Post failed.", "err"); }
+        else { cbDiscordMsg((r && r.error) || "Post failed.", "err"); }
+      } catch (e) { cbDiscordMsg((e && e.message) || "Post failed.", "err"); }
       finally { postBtn.disabled = false; postBtn.textContent = "Post campaign now"; }
     });
     const winBtn = document.getElementById("cbDiscordWinnersBtn");
@@ -9038,6 +9101,32 @@ $$("[data-scroll]").forEach((a) => {
     renderCampaign();
   }
 
+  function fmtShort(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function cpEndLabel(c) {
+    if (!c || !c.endAt) return "Open until closed";
+    const t = new Date(c.endAt).getTime();
+    if (!isFinite(t)) return "Open until closed";
+    const ms = t - Date.now();
+    if (ms <= 0) return "Ended";
+    const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000), m = Math.floor((ms % 3600000) / 60000);
+    if (d > 0) return d + "d " + h + "h";
+    if (h > 0) return h + "h " + m + "m";
+    return m + "m";
+  }
+  function cpWinnersLabel(c) {
+    const n = (Number(c && c.gtdCount) || 0) + (Number(c && c.fcfsCount) || 0);
+    return n > 0 ? String(n) : "Auto-pick";
+  }
+  function cpChainLabel(c) {
+    const m = cpCampChain(c);
+    if (m === "solana") return "Solana";
+    if (m === "both") return "EVM / Solana";
+    return "Robinhood Chain";
+  }
   function renderCampaign() {
     const c = cp.camp;
     const title = document.getElementById("cpTitle");
@@ -9072,7 +9161,30 @@ $$("[data-scroll]").forEach((a) => {
     if (pct) pct.textContent = live ? "Claim open" : (cpEnded(c) ? "Ended" : statusLabel(c.status));
 
     if (!live) {
-      if (body) body.innerHTML = '<div class="verify-box"><span class="tier-badge no">' + (cpEnded(c) ? "Ended" : "Not live yet") + '</span><p style="margin-top:10px">' + (cpEnded(c) ? "This campaign has ended and no longer accepts claims." : "This campaign is not live yet. Check back soon.") + '</p></div>';
+      const endedNow = cpEnded(c);
+      const tasks = cpTasks();
+      const reqList = tasks.length
+        ? '<div class="tasks" style="margin-top:6px">' + tasks.map((t, i) =>
+            '<div class="task" style="opacity:.85"><div class="num">' + (i + 1) + '</div><div><h4>' + esc(t.label) + '</h4>' +
+            (t.url ? '<div class="row" style="margin-top:8px"><a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open task ↗</a></div>' : '') +
+            '</div></div>').join("") + '</div>'
+        : '';
+      if (body) body.innerHTML =
+        '<div class="verify-box" style="margin-bottom:14px"><span class="tier-badge no">' + (endedNow ? "Ended" : "Not live yet") + '</span><p style="margin-top:10px">' +
+          (endedNow ? "This campaign has ended and no longer accepts new entries. You can still view the details below." : "This campaign is not live yet. Check back soon.") + '</p></div>' +
+        '<div class="req-card" style="margin-top:0">' +
+          '<div class="req-card-head">' +
+            '<div class="req-card-name">' + esc(c.name || "Giveaway") + '</div>' +
+            '<div class="req-card-title">Raffle Requirements</div>' +
+          '</div>' +
+          (c.description ? '<p class="sub" style="margin:10px 0 0">' + esc(c.description) + '</p>' : '') +
+          reqList +
+          '<div class="req-meta">' +
+            '<div><span>Raffle ended</span><b>' + (c.endAt ? esc(fmtShort(c.endAt)) : "Closed") + '</b></div>' +
+            '<div><span>Winners</span><b>' + esc(cpWinnersLabel(c)) + '</b></div>' +
+            '<div><span>Blockchain</span><b>' + esc(cpChainLabel(c)) + '</b></div>' +
+          '</div>' +
+        '</div>';
       if (aside) aside.innerHTML = '<div class="side-card"><span class="eyebrow">Requirements</span><h3 style="margin-top:10px">' + esc(c.name) + '</h3>' + cpReqText(c) + '</div>';
       return;
     }
@@ -9102,9 +9214,19 @@ $$("[data-scroll]").forEach((a) => {
         '<div class="verify-box" id="cpBurnBox" hidden><div class="verify-top"><div><span class="tier-badge no" id="cpBurnBadge">Burn to qualify</span></div></div><p id="cpBurnCopy"></p><div class="row" style="margin-top:14px"><button class="btn btn-sienna btn-sm" id="cpBurnBtn" type="button">Burn now</button><button class="btn btn-ghost btn-sm" id="cpBurnAnotherBtn" type="button">Check another wallet</button></div></div>' +
         '<div class="step-block" id="cpTaskStep" hidden>' +
           '<span class="step-label">Step 02 — Complete the tasks</span>' +
-          '<h3>Earn your spot.</h3>' +
-          '<div class="tasks-head"><span class="progress" id="cpTaskProgress">0 of 0 tasks done</span></div>' +
-          '<div class="tasks" id="cpTaskList"></div>' +
+          '<div class="req-card">' +
+            '<div class="req-card-head">' +
+              '<div class="req-card-name">' + esc(c.name || "Giveaway") + '</div>' +
+              '<div class="req-card-title">Raffle Requirements</div>' +
+            '</div>' +
+            '<div class="tasks-head"><span class="progress" id="cpTaskProgress">0 of 0 tasks done</span></div>' +
+            '<div class="tasks" id="cpTaskList"></div>' +
+            '<div class="req-meta">' +
+              '<div><span>Raffle ends in</span><b id="cpReqEnd">' + esc(cpEndLabel(c)) + '</b></div>' +
+              '<div><span>Winners</span><b>' + esc(cpWinnersLabel(c)) + '</b></div>' +
+              '<div><span>Blockchain</span><b>' + esc(cpChainLabel(c)) + '</b></div>' +
+            '</div>' +
+          '</div>' +
           '<div class="notice" id="cpTaskNote"></div>' +
         '</div>' +
         '<div class="step-block" id="cpHandleStep" hidden>' +
@@ -9474,17 +9596,19 @@ $$("[data-scroll]").forEach((a) => {
         list.innerHTML = tasks2.map((x) => {
           const t = x.t, i = x.i;
           const isDiscord = t.type === "discord";
+          // Discord task: "Connect Discord" checks the visitor is in the server
+          // AND has the required role before the task can be marked done.
           const discordVerify = isDiscord && t.verify !== false && (BeliefDiscord.configured() || (!!(cp.camp && cp.camp.discordGuildId) && BeliefDiscord.oauthConfigured()));
-          const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Open post" : t.type === "tag" ? "Open post" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
-          const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "";
+          const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : t.type === "tag" ? "Open post" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
+          const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" || t.type === "tag" ? ' data-cplinkopen="' + i + '"' : '') + '>' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "";
           const hint = isDiscord
             ? (discordVerify
                 ? "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + "."
-                : "Join the Discord server, then tick Done. (Automatic Discord verification isn’t configured for this task.)")
+                : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
             : t.type === "tag"
               ? "Write a post tagging " + (t.tagCount || 1) + " friend" + ((t.tagCount || 1) === 1 ? "" : "s") + " (not yourself). Paste your post link and the tagged @handles below, then press Verify."
               : t.type === "comment"
-                ? "Open the post and write a comment from the account you are claiming with. Paste the link to your comment and press Verify."
+                ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
                 : t.type === "follow" ? "Open the link and follow, then tick Done."
                 : t.type === "like" ? "Open the link and like the post, then tick Done."
                 : t.type === "repost" ? "Open the link and repost it, then tick Done."
@@ -9525,6 +9649,17 @@ $$("[data-scroll]").forEach((a) => {
         list.querySelectorAll("[data-cpverify]").forEach((b) => b.addEventListener("click", () => {
           const i = Number(b.dataset.cpverify);
           if (tasks[i] && tasks[i].type === "tag") cpVerifyTag(i); else cpVerifyComment(i);
+        }));
+        // Comment/tag tasks: clicking the X link opens the post, then the comment
+        // link box below is focused so they can paste it straight away.
+        list.querySelectorAll("[data-cplinkopen]").forEach((a) => a.addEventListener("click", () => {
+          const i = Number(a.dataset.cplinkopen);
+          setTimeout(() => {
+            const inp = list.querySelector('[data-cplink="' + i + '"]');
+            if (inp) { try { inp.focus({ preventScroll: false }); } catch (e) { inp.focus(); } }
+            const st = list.querySelector('[data-cpstatus="' + i + '"]');
+            if (st && !st.textContent) { st.className = "task-status"; st.textContent = "Opened on X — comment there, then paste the link to your comment here."; }
+          }, 350);
         }));
         list.querySelectorAll("[data-cpdiscord]").forEach((b) => b.addEventListener("click", async () => {
           const i = Number(b.dataset.cpdiscord);
@@ -9873,7 +10008,7 @@ $$("[data-scroll]").forEach((a) => {
         (endTxt ? '<span class="chip-tag"><i></i>' + esc(endTxt) + '</span>' : "") +
       '</div>' +
       '<div class="camp-foot">' +
-        '<a class="btn btn-dark" href="#c/' + esc(c.slug) + '">Join campaign →</a>' +
+        '<a class="btn ' + (live ? "btn-dark" : "btn-ghost") + '" href="#c/' + esc(c.slug) + '">' + (live ? "Join campaign →" : "View campaign →") + '</a>' +
         (c.xUrl ? '<span class="camp-x"><a href="' + esc(c.xUrl) + '" target="_blank" rel="noopener">On X ↗</a></span>' : '') +
       '</div>' +
     '</div>';
@@ -9886,7 +10021,10 @@ $$("[data-scroll]").forEach((a) => {
     try { r = await jsonp({ action: "listPublicCampaigns" }); }
     catch (e) { wrap.innerHTML = '<span class="token-empty">Couldn’t reach the campaign server. Check your connection and try again.</span>'; return; }
     if (!r || !r.ok) { wrap.innerHTML = '<span class="token-empty">Couldn’t load campaigns right now. Please try again later.</span>'; return; }
-    const list = (r.campaigns || []).filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c));
+    const list = (r.campaigns || []).filter((c) => {
+      const st = String(c.status || "").toLowerCase();
+      return st === "live" || st === "ended";
+    });
     if (!list.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No live campaigns right now — check back soon.</span>'; return; }
     wrap.innerHTML = list.map(campaignCardHtml).join("");
   }
@@ -9896,7 +10034,10 @@ $$("[data-scroll]").forEach((a) => {
     try {
       const r = await jsonp({ action: "listPublicCampaigns" });
       if (!r || !r.ok) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now.</span>'; return; }
-      const list = (r.campaigns || []).filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c)).slice(0, 3);
+      const all = (r.campaigns || []).filter((c) => { const st = String(c.status || "").toLowerCase(); return st === "live" || st === "ended"; });
+      const liveList = all.filter((c) => !campEnded(c));
+      const endedList = all.filter((c) => campEnded(c));
+      const list = liveList.concat(endedList).slice(0, 3);
       if (!list.length) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now — <a href="#manager" style="text-decoration:underline">start one</a>.</span>'; return; }
       wrap.innerHTML = list.map(campaignCardHtml).join("");
     } catch (e) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now.</span>'; }
@@ -11400,44 +11541,61 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   function xMsg(text, kind) {
     try { if (window.__mgrMsg) window.__mgrMsg("cbDiscordMsg", text, kind || "ok"); } catch (e) {}
   }
-  window.__beliefOpenXComposer = function (text, win) {
-    var url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(String(text || "").slice(0, 280));
-    if (win && !win.closed) { try { win.location.href = url; return true; } catch (e) {} }
+  window.__beliefXIntentUrl = function (text) {
+    return "https://twitter.com/intent/tweet?text=" + encodeURIComponent(String(text || "").slice(0, 280));
+  };
+  // Build the X write-up in the browser (same wording as the backend) so the
+  // click can open X immediately without waiting for any network call.
+  window.__beliefClientWriteup = function (c) {
+    c = c || {};
+    var site = "https://beliefnft.site";
+    var link = site + "/c/" + encodeURIComponent(String(c.slug || c.id || ""));
+    var tpl = String(c.postTemplate || "").trim();
+    var tasks = Array.isArray(c.tasks) ? c.tasks : [];
+    var gtd = Number(c.gtdCount) || 0, fcfs = Number(c.fcfsCount) || 0;
+    if (tpl) {
+      return tpl.replace(/\{name\}/gi, c.name || "").replace(/\{link\}/gi, link)
+        .replace(/\{gtd\}/gi, String(gtd)).replace(/\{fcfs\}/gi, String(fcfs))
+        .replace(/\{description\}/gi, c.description || "").slice(0, 280);
+    }
+    var xl = [];
+    xl.push("\uD83C\uDF89 " + (c.name || "New giveaway") + " is LIVE!");
+    if (c.description) xl.push(String(c.description).replace(/\s+/g, " ").slice(0, 80));
+    var spots = [];
+    if (gtd > 0) spots.push("GTD " + gtd);
+    if (fcfs > 0) spots.push("FCFS " + fcfs);
+    if (spots.length) xl.push("Spots: " + spots.join(" / "));
+    if (tasks.length) xl.push("Tasks: " + tasks.map(function (t) { return String(t && t.label || "").trim(); }).filter(Boolean).join(" \u2022 ").slice(0, 120));
+    xl.push("Enter here \u2192 " + link);
+    var out = xl.join("\n");
+    if (out.length > 280) out = out.slice(0, 277) + "...";
+    return out;
+  };
+  window.__beliefOpenXComposer = function (text) {
+    var url = window.__beliefXIntentUrl(text);
     var w = null;
-    try { w = window.open(url, "_blank", "width=560,height=680"); } catch (e1) { w = null; }
+    try { w = window.open(url, "_blank"); } catch (e1) { w = null; }
     if (w) { try { w.opener = null; } catch (e2) {} return true; }
-    try { w = window.open(url, "_blank"); } catch (e3) { w = null; }
-    if (w) return true;
     // Popup blocked: send this tab straight to X so posting still takes one click.
     try { window.location.href = url; return true; } catch (e4) { return false; }
   };
-  document.addEventListener("click", async function (e) {
+  document.addEventListener("click", function (e) {
     var t = e.target;
     if (!t || t.id !== "cbPostXBtn") return;
     var camp = (window.__mgrEditingCampaignId && window.__mgrEditingCampaignId()) || "";
-    if (!camp) { try { xMsg("Open a saved campaign first, then post to X.", "err"); } catch (err) {} return; }
-    // Open the window synchronously inside the click so popup blockers allow it.
-    var win = null;
-    try { win = window.open("about:blank", "_blank", "width=560,height=680"); } catch (e0) { win = null; }
-    t.disabled = true; t.textContent = "Opening X…";
-    try {
-      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready." }); })({ action: "managerCampaignPostText", campaignId: camp });
-      if (r && r.ok && r.text) {
-        var opened = window.__beliefOpenXComposer(r.text, win);
-        if (opened) { try { xMsg("X compose opened with your post — press Post on X to publish (free, no API key).", "ok"); } catch (err) {} }
-        else {
-          if (win) { try { win.close(); } catch (e1) {} }
-          try { xMsg("Popup blocked — allow popups for this site, or press “Copy X post” and paste into X.", "err"); } catch (err) {}
-        }
-      } else {
-        if (win) { try { win.close(); } catch (e2) {} }
-        try { xMsg((r && r.error) || "Couldn’t build the post text.", "err"); } catch (err) {}
-      }
-    } catch (err) {
-      if (win) { try { win.close(); } catch (e3) {} }
-      try { xMsg((err && err.message) || "Couldn’t open X.", "err"); } catch (e4) {}
+    if (!camp) { xMsg("Open a saved campaign first, then post to X.", "err"); return; }
+    // Use the preloaded server write-up when ready, otherwise build it locally —
+    // either way X opens synchronously inside the click (no black about:blank page).
+    var text = window.__mgrPostText || "";
+    if (!text) {
+      var editing = null;
+      try { editing = (window.__mgrEditingCampaign && window.__mgrEditingCampaign()) || null; } catch (e0) { editing = null; }
+      if (editing) text = window.__beliefClientWriteup(editing);
     }
-    finally { t.disabled = false; t.textContent = "Post to X ↗ (opens X)"; }
+    if (!text) { xMsg("Couldn’t build the post text — press Auto write-up first.", "err"); return; }
+    var opened = window.__beliefOpenXComposer(text);
+    if (opened) xMsg("Opening X with your post — press Post on X to publish (free, no API key).", "ok");
+    else xMsg("Couldn’t open X — press “Copy X post” and paste it into X.", "err");
   });
   // Manual posting: copy the exact write-up to the clipboard (paste into X / Discord).
   document.addEventListener("click", async function (e) {
@@ -11469,8 +11627,18 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     t.disabled = true; t.textContent = "Loading…";
     try {
       var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false }); })({ action: "managerCampaignPostText", campaignId: camp });
-      if (r && r.ok && r.defaultText && ta) { ta.value = r.defaultText; ta.rows = 8; try { xMsg("Automatic write-up loaded — edit it if you want, then Save campaign.", "ok"); } catch (err) {} }
-    } catch (err) {}
+      var txt = (r && (r.defaultText || r.text)) || "";
+      if (!txt && window.__beliefClientWriteup && window.__mgrEditingCampaign) {
+        try { txt = window.__beliefClientWriteup(window.__mgrEditingCampaign() || {}); } catch (eC) {}
+      }
+      if (r && r.ok && txt && ta) {
+        ta.value = txt; ta.rows = 8;
+        window.__mgrPostText = txt;
+        try { xMsg("Automatic write-up loaded — edit it if you want, then Save campaign.", "ok"); } catch (err) {}
+      } else {
+        try { xMsg((r && r.error) || "Couldn’t load the automatic write-up.", "err"); } catch (err) {}
+      }
+    } catch (err) { try { xMsg((err && err.message) || "Couldn’t load the automatic write-up.", "err"); } catch (e2) {} }
     finally { t.disabled = false; t.textContent = "Auto write-up"; }
   });
 })();
