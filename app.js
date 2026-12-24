@@ -10053,20 +10053,53 @@ $$("[data-scroll]").forEach((a) => {
     }
     wrap.innerHTML = '<div class="camp-grid">' + list.map(campaignCardHtml).join("") + '</div>';
   }
-  async function loadPublicCampaigns(containerId, emptyHtml) {
-    const wrap = document.getElementById(containerId);
-    if (!wrap) return;
-    wrap.innerHTML = '<span class="token-empty">Loading campaigns…</span>';
-    let r;
-    try { r = await jsonp({ action: "listPublicCampaigns" }); }
-    catch (e) { wrap.innerHTML = '<span class="token-empty">Couldn’t reach the campaign server. Check your connection and try again.</span>'; return; }
-    if (!r || !r.ok) { wrap.innerHTML = '<span class="token-empty">Couldn’t load campaigns right now. Please try again later.</span>'; return; }
-    _campAll = (r.campaigns || []).filter((c) => {
+  const CAMP_PUBLIC_CACHE = "belief_camp_public_v1";
+  function campPublicFilter(list) {
+    return (list || []).filter((c) => {
       const st = String(c.status || "").toLowerCase();
       return st === "live" || st === "soon" || st === "ended";
     });
-    if (!_campAll.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No campaigns right now — check back soon.</span>'; paintCampaignTabs(); return; }
+  }
+  function campPublicCacheRead() {
+    try {
+      const raw = localStorage.getItem(CAMP_PUBLIC_CACHE);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (!o || !Array.isArray(o.list)) return null;
+      if (Date.now() - (o.at || 0) > 5 * 60 * 1000) return null;
+      return o.list;
+    } catch (e) { return null; }
+  }
+  function campPublicCacheWrite(list) {
+    try { localStorage.setItem(CAMP_PUBLIC_CACHE, JSON.stringify({ at: Date.now(), list: list })); } catch (e) {}
+  }
+  async function loadPublicCampaigns(containerId, emptyHtml) {
+    const wrap = document.getElementById(containerId);
+    if (!wrap) return;
+    // Show the tabs and the last known list immediately (no waiting on the network).
+    const cached = campPublicCacheRead();
+    if (cached) {
+      _campAll = campPublicFilter(cached);
+      paintCampaignTabs();
+      paintCampaignsList();
+    } else {
+      if (typeof paintCampaignTabs === "function") paintCampaignTabs();
+      if (!wrap.querySelector(".camp-card")) wrap.innerHTML = '<span class="token-empty">Loading campaigns…</span>';
+    }
+    let r;
+    try { r = await jsonp({ action: "listPublicCampaigns" }); }
+    catch (e) {
+      if (!cached) wrap.innerHTML = '<span class="token-empty">Couldn’t reach the campaign server. Check your connection and try again.</span>';
+      return;
+    }
+    if (!r || !r.ok) {
+      if (!cached) wrap.innerHTML = '<span class="token-empty">Couldn’t load campaigns right now. Please try again later.</span>';
+      return;
+    }
+    _campAll = campPublicFilter(r.campaigns || []);
+    campPublicCacheWrite(r.campaigns || []);
     paintCampaignTabs();
+    if (!_campAll.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No campaigns right now — check back soon.</span>'; return; }
     paintCampaignsList();
   }
   async function loadHomeCampaigns() {
