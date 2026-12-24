@@ -2336,14 +2336,14 @@ $$("[data-scroll]").forEach((a) => {
    CLAIM view
    ========================================================== */
 /* ==========================================================
-   Task link countdown (5 seconds)
+   Task link countdown (15 seconds)
    Simple link tasks (follow / like / repost / telegram / other) can no
-   longer be ticked by hand. Opening the task link starts a 5-second
+   longer be ticked by hand. Opening the task link starts a 15-second
    countdown; when it ends the task ticks itself. The start time is kept
    in localStorage so leaving the tab or reloading the page keeps it going.
    Discord, Comment and Tag tasks are not touched by this.
    ========================================================== */
-const TASK_WAIT_MS = 5000;
+const TASK_WAIT_MS = 15000;
 const K_TASK_PENDING = "belief_v2_task_pending";
 const _taskScopes = {};
 let _taskTimer = null;
@@ -2979,12 +2979,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
                   : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
               : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
           : t.type === "comment" ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
-          : t.type === "follow" ? "Click “Follow on X” and follow — the task ticks itself 5 seconds after you open the link."
-          : t.type === "like" ? "Click “Like on X” and like the post — the task ticks itself 5 seconds after you open the link."
-          : t.type === "repost" ? "Click “Repost on X” and repost it — the task ticks itself 5 seconds after you open the link."
+          : t.type === "follow" ? "Click “Follow on X” and follow — the task ticks itself 15 seconds after you open the link."
+          : t.type === "like" ? "Click “Like on X” and like the post — the task ticks itself 15 seconds after you open the link."
+          : t.type === "repost" ? "Click “Repost on X” and repost it — the task ticks itself 15 seconds after you open the link."
           : t.type === "tag" ? "Write a post tagging the required friends, paste your post link and the tagged @handles, then press Verify."
-          : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 5 seconds after you open the link."
-          : "Open the link to complete this task — the task ticks itself 5 seconds after you open it.";
+          : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 15 seconds after you open the link."
+          : "Open the link to complete this task — the task ticks itself 15 seconds after you open it.";
         let verifyBlock;
         if (discordVerify) {
           verifyBlock = '<div class="row" style="margin-top:10px"><button class="btn btn-dark btn-sm" type="button" data-tdiscord="' + i + '">Connect Discord</button></div>' +
@@ -3032,7 +3032,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         taskState[i] = null;
         taskPendingSet(_taskScope, i, task.url || "");
         const st = $('[data-tstatus="' + i + '"]', C.taskList);
-        if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 5s…"; }
+        if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 15s…"; }
         paintTasks();
         refreshSubmit();
         taskCountdownRun();
@@ -9925,11 +9925,11 @@ window.addEventListener("pageshow", () => taskCountdownRun());
               ? "Write a post tagging " + (t.tagCount || 1) + " friend" + ((t.tagCount || 1) === 1 ? "" : "s") + " (not yourself). Paste your post link and the tagged @handles below, then press Verify."
               : t.type === "comment"
                 ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
-                : t.type === "follow" ? "Click “Follow on X” and follow — the task ticks itself 5 seconds after you open the link."
-                : t.type === "like" ? "Click “Like on X” and like the post — the task ticks itself 5 seconds after you open the link."
-                : t.type === "repost" ? "Click “Repost on X” and repost it — the task ticks itself 5 seconds after you open the link."
-                : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 5 seconds after you open the link."
-                : "Open the link to complete this task — the task ticks itself 5 seconds after you open it.";
+                : t.type === "follow" ? "Click “Follow on X” and follow — the task ticks itself 15 seconds after you open the link."
+                : t.type === "like" ? "Click “Like on X” and like the post — the task ticks itself 15 seconds after you open the link."
+                : t.type === "repost" ? "Click “Repost on X” and repost it — the task ticks itself 15 seconds after you open the link."
+                : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 15 seconds after you open the link."
+                : "Open the link to complete this task — the task ticks itself 15 seconds after you open it.";
           let verifyBlock;
           if (discordVerify) {
             verifyBlock = '<div class="row" style="margin-top:10px"><button class="btn btn-dark btn-sm" type="button" data-cpdiscord="' + i + '">Connect Discord</button></div>' +
@@ -9980,7 +9980,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           }, 350);
         }));
         // Simple tasks (follow / like / repost / telegram / other): clicking the task
-        // link starts a 5-second countdown; the task ticks itself when it ends.
+        // link starts a 15-second countdown; the task ticks itself when it ends.
         list.querySelectorAll("[data-cplinkdone]").forEach((a) => a.addEventListener("click", () => {
           const i = Number(a.dataset.cplinkdone);
           const t = tasks[i];
@@ -9988,7 +9988,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           cp.taskState[i] = null;
           taskPendingSet("c:" + cp.slug, i, t.url || "");
           const st = list.querySelector('[data-cpstatus="' + i + '"]');
-          if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 5s…"; }
+          if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 15s…"; }
           cpPaintTaskClasses();
           cpRefreshSubmit();
           taskCountdownRun();
