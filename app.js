@@ -10016,32 +10016,58 @@ $$("[data-scroll]").forEach((a) => {
       '</div>' +
     '</div>';
   }
+  let _campTab = "all";
+  let _campAll = [];
+  function campTabCounts(all) {
+    const live = all.filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c));
+    const soon = all.filter((c) => String(c.status || "").toLowerCase() === "soon" && !campEnded(c));
+    const ended = all.filter((c) => campEnded(c) || String(c.status || "").toLowerCase() === "ended");
+    return { live, soon, ended };
+  }
+  function paintCampaignTabs() {
+    const tabs = document.getElementById("campTabs");
+    if (!tabs) return;
+    const g = campTabCounts(_campAll);
+    const counts = { all: _campAll.length, live: g.live.length, soon: g.soon.length, ended: g.ended.length };
+    const defs = [["all", "All"], ["live", "Live"], ["soon", "Coming soon"], ["ended", "Ended"]];
+    tabs.innerHTML = defs.map((d) =>
+      '<button class="camp-tab' + (_campTab === d[0] ? " on" : "") + '" type="button" data-camp-tab="' + d[0] + '">' +
+      esc(d[1]) + ' <span class="camp-tab-n">' + counts[d[0]] + '</span></button>').join("");
+    tabs.querySelectorAll("[data-camp-tab]").forEach((b) => b.addEventListener("click", () => {
+      _campTab = b.dataset.campTab;
+      paintCampaignsList();
+    }));
+  }
+  function paintCampaignsList() {
+    const wrap = document.getElementById("campaignsList");
+    if (!wrap) return;
+    const g = campTabCounts(_campAll);
+    let list = _campTab === "live" ? g.live : _campTab === "soon" ? g.soon : _campTab === "ended" ? g.ended : _campAll;
+    if (!list.length) {
+      const msg = _campTab === "live" ? "No live campaigns right now — check back soon."
+        : _campTab === "soon" ? "No upcoming campaigns yet."
+        : _campTab === "ended" ? "No ended campaigns yet."
+        : "No campaigns right now — check back soon.";
+      wrap.innerHTML = '<div class="camp-sec-empty">' + esc(msg) + '</div>';
+      return;
+    }
+    wrap.innerHTML = '<div class="camp-grid">' + list.map(campaignCardHtml).join("") + '</div>';
+  }
   async function loadPublicCampaigns(containerId, emptyHtml) {
     const wrap = document.getElementById(containerId);
     if (!wrap) return;
-    wrap.innerHTML = '<span class="token-empty">Loading live campaigns…</span>';
+    wrap.innerHTML = '<span class="token-empty">Loading campaigns…</span>';
     let r;
     try { r = await jsonp({ action: "listPublicCampaigns" }); }
     catch (e) { wrap.innerHTML = '<span class="token-empty">Couldn’t reach the campaign server. Check your connection and try again.</span>'; return; }
     if (!r || !r.ok) { wrap.innerHTML = '<span class="token-empty">Couldn’t load campaigns right now. Please try again later.</span>'; return; }
-    const all = (r.campaigns || []).filter((c) => {
+    _campAll = (r.campaigns || []).filter((c) => {
       const st = String(c.status || "").toLowerCase();
       return st === "live" || st === "soon" || st === "ended";
     });
-    if (!all.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No campaigns right now — check back soon.</span>'; return; }
-    const liveList = all.filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c));
-    const soonList = all.filter((c) => String(c.status || "").toLowerCase() === "soon" && !campEnded(c));
-    const endedList = all.filter((c) => campEnded(c) || String(c.status || "").toLowerCase() === "ended");
-    const sec = (title, sub, arr, emptyTxt) =>
-      '<div class="camp-sec">' +
-        '<div class="camp-sec-head"><h3>' + esc(title) + '</h3><span>' + esc(sub) + '</span></div>' +
-        (arr.length ? '<div class="camp-grid">' + arr.map(campaignCardHtml).join("") + '</div>'
-          : '<div class="camp-sec-empty">' + esc(emptyTxt) + '</div>') +
-      '</div>';
-    wrap.innerHTML =
-      sec("Live campaigns", liveList.length + (liveList.length === 1 ? " campaign" : " campaigns"), liveList, "No live campaigns right now — check back soon.") +
-      sec("Coming soon", soonList.length + (soonList.length === 1 ? " campaign" : " campaigns"), soonList, "No upcoming campaigns yet.") +
-      sec("Ended", endedList.length + (endedList.length === 1 ? " campaign" : " campaigns"), endedList, "No ended campaigns yet.");
+    if (!_campAll.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No campaigns right now — check back soon.</span>'; paintCampaignTabs(); return; }
+    paintCampaignTabs();
+    paintCampaignsList();
   }
   async function loadHomeCampaigns() {
     const wrap = document.getElementById("homeCampaigns");
@@ -10055,7 +10081,7 @@ $$("[data-scroll]").forEach((a) => {
       const endedList = all.filter((c) => campEnded(c) || String(c.status || "").toLowerCase() === "ended");
       const list = liveList.concat(soonList, endedList).slice(0, 3);
       if (!list.length) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now — <a href="#manager" style="text-decoration:underline">start one</a>.</span>'; return; }
-      wrap.innerHTML = list.map(campaignCardHtml).join("");
+      wrap.innerHTML = '<div class="camp-grid">' + list.map(campaignCardHtml).join("") + '</div>';
     } catch (e) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now.</span>'; }
   }
   window.__campaignsOnShow = function () {

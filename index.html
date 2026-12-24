@@ -122,15 +122,28 @@
 @media(max-width:560px){.req-card{padding:16px 14px 12px;border-radius:14px}.req-meta{gap:8px}.req-meta b{font-size:15px}}
 </style>
 <style>
-/* Campaigns page — grouped sections: Live / Coming soon / Ended */
+/* Campaigns page — filter tabs (All / Live / Coming soon / Ended) + compact cards */
 #campaignsList.camp-list{display:block}
-.camp-sec{margin-top:26px}
-.camp-sec:first-child{margin-top:10px}
-.camp-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:14px}
-.camp-sec-head h3{font-family:var(--display);font-size:clamp(20px,2.4vw,26px);margin:0}
-.camp-sec-head span{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.camp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
-.camp-sec-empty{border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted);font-size:13.5px;background:rgba(255,255,255,.3)}
+.camp-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 4px}
+.camp-tab{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.55);color:var(--ink-soft);font-size:13px;font-weight:600;cursor:pointer;transition:border-color .16s,background .16s,color .16s}
+.camp-tab:hover{border-color:var(--ink);color:var(--ink)}
+.camp-tab.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.camp-tab-n{font-family:var(--mono);font-size:10.5px;opacity:.75;background:rgba(0,0,0,.07);border-radius:999px;padding:1px 6px}
+.camp-tab.on .camp-tab-n{background:rgba(255,255,255,.18);opacity:.95}
+.camp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:16px}
+.camp-sec-empty{border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted);font-size:13.5px;background:rgba(255,255,255,.3);margin-top:16px}
+/* compact campaign card (overrides the big home card) */
+#campaignsList .camp-card, #homeCampaigns .camp-card{padding:18px 16px 16px;border-radius:16px;gap:8px}
+#campaignsList .camp-card-logo, #homeCampaigns .camp-card-logo{width:52px;height:52px}
+#campaignsList .camp-card-logo.mono, #homeCampaigns .camp-card-logo.mono{font-size:22px}
+#campaignsList .camp-card-top, #homeCampaigns .camp-card-top{gap:7px}
+#campaignsList .camp-card h3, #homeCampaigns .camp-card h3{font-size:17px;line-height:1.2}
+#campaignsList .camp-desc, #homeCampaigns .camp-desc{font-size:12.5px;line-height:1.45;max-width:32ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#campaignsList .camp-card .camp-meta, #homeCampaigns .camp-card .camp-meta{gap:5px}
+#campaignsList .camp-card .camp-meta .chip-tag, #homeCampaigns .camp-card .camp-meta .chip-tag{font-size:10.5px;padding:4px 8px}
+#campaignsList .camp-card .camp-foot, #homeCampaigns .camp-card .camp-foot{padding-top:8px;gap:6px}
+#campaignsList .camp-card .camp-foot .btn, #homeCampaigns .camp-card .camp-foot .btn{padding:9px 14px;font-size:12.5px}
+#campaignsList .camp-mgr, #homeCampaigns .camp-mgr{font-size:11.5px}
 .camp-card.soon{opacity:.96}
 .chip-tag.soon{color:var(--gold);border-color:rgba(169,136,78,.45);background:rgba(169,136,78,.08)}
 </style>
@@ -969,7 +982,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
     </div>
   </header>
   <main class="wrap mgr-wrap">
-    <div class="camp-list" id="campaignsList"><span class="token-empty">Loading live campaigns…</span></div>
+    <div class="camp-tabs" id="campTabs" role="tablist" aria-label="Campaign filter"></div>
+    <div class="camp-list" id="campaignsList"><span class="token-empty">Loading campaigns…</span></div>
     <div class="notice" style="margin-top:22px">
       <span>Want to run your own campaign? <a href="#manager" style="text-decoration:underline">Open the manager console</a> — create GTD/FCFS spots, custom on-chain requirements and X tasks. Campaigns go live instantly.</span>
     </div>
@@ -1674,7 +1688,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261224-85"></script>
+<script src="app.js?v=20261224-86"></script>
 <script src="sw-init.js?v=20261223-71"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
