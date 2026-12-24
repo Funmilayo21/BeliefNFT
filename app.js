@@ -7519,7 +7519,7 @@ $$("[data-scroll]").forEach((a) => {
     window.__mgrEditingCampaign = function () { return mgrState.editing || null; };
     window.__mgrMsg = function (id, text, kind) { try { mgrMsg(id, text, kind); } catch (e) {} };
   } catch (e) {}
-  function statusLabel(s) { s = String(s || "").toLowerCase(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Draft"; }
+  function statusLabel(s) { s = String(s || "").toLowerCase(); if (s === "soon") return "Coming soon"; return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Draft"; }
   function shortDate(v) {
     if (!v) return "";
     const d = new Date(v);
@@ -7800,7 +7800,7 @@ $$("[data-scroll]").forEach((a) => {
           '<div class="field"><label for="cbLogo">Logo (optional) — paste a URL or choose an image</label><div class="logo-pick"><input class="input" id="cbLogo" type="text" value="' + esc(c.logo || "") + '" placeholder="https://… or choose a file"><button class="btn btn-ghost btn-sm logo-choose" type="button">Choose image</button><input class="logo-file" type="file" accept="image/*" hidden><img class="logo-prev" alt="" ' + (c.logo ? 'src="' + esc(c.logo) + '"' : "hidden") + ' style="width:40px;height:40px;border-radius:8px;object-fit:cover"></div></div>' +
           '<div class="field"><label for="cbX">X link (optional)</label><input class="input" id="cbX" type="url" value="' + esc(c.xUrl || "") + '" placeholder="https://x.com/…"></div>' +
           '<div class="field"><label for="cbStatus">Status</label><select class="input" id="cbStatus">' +
-            ["draft", "live", "ended"].map((s) => '<option value="' + s + '"' + ((c.status || "draft") === s ? " selected" : "") + '>' + statusLabel(s) + '</option>').join("") +
+            ["draft", "soon", "live", "ended"].map((s) => '<option value="' + s + '"' + ((c.status || "draft") === s ? " selected" : "") + '>' + statusLabel(s) + '</option>').join("") +
           '</select></div>' +
           '<div class="field"><label for="cbEndPreset">Campaign ends</label>' + endPresetSelectHtml("cbEnd", c.endAt) + '</div>' +
           '<div class="field" id="cbEndCustomWrap"' + (c.endAt ? "" : " hidden") + '><label for="cbEnd">Custom end date</label><input class="input" id="cbEnd" type="datetime-local" value="' + esc(toLocalInput(c.endAt)) + '"></div>' +
@@ -9984,7 +9984,10 @@ $$("[data-scroll]").forEach((a) => {
     return false;
   }
   function campaignCardHtml(c) {
-    const live = String(c.status || "").toLowerCase() === "live" && !campEnded(c);
+    const st = String(c.status || "").toLowerCase();
+    const ended = campEnded(c) || st === "ended";
+    const soon = st === "soon" && !ended;
+    const live = st === "live" && !ended;
     const gtdLeft = Number(c.gtdCount) > 0 ? Math.max(0, Number(c.gtdCount) - (Number(c.gtdUsed) || 0)) : null;
     const fcfsLeft = Number(c.fcfsCount) > 0 ? Math.max(0, Number(c.fcfsCount) - (Number(c.fcfsUsed) || 0)) : null;
     const initial = String(c.name || "?").trim().charAt(0).toUpperCase() || "?";
@@ -9997,18 +10000,18 @@ $$("[data-scroll]").forEach((a) => {
       const d = new Date(c.endAt);
       if (!isNaN(d)) endTxt = "Ends " + d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
     }
-    return '<div class="camp-card' + (live ? "" : " ended") + '">' +
+    return '<div class="camp-card' + (ended ? " ended" : soon ? " soon" : "") + '">' +
       '<div class="camp-card-top">' + logo + '<div style="min-width:0"><h3>' + esc(c.name) + '</h3>' + mgr + '</div></div>' +
       (c.description ? '<p class="camp-desc">' + esc(c.description) + '</p>' : '') +
       '<div class="camp-meta">' +
-        '<span class="chip-tag ' + (live ? "ok" : "") + '"><i></i>' + (live ? "Live" : (campEnded(c) ? "Ended" : statusLabel(c.status))) + '</span>' +
+        '<span class="chip-tag ' + (live ? "ok" : soon ? "soon" : "") + '"><i></i>' + (live ? "Live" : ended ? "Ended" : soon ? "Coming soon" : statusLabel(c.status)) + '</span>' +
         (gtdLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("GTD", c.gtdCount, 0) + '</span>' : "") +
         (fcfsLeft !== null ? '<span class="chip-tag"><i></i>' + spotLeftLabel("FCFS", c.fcfsCount, 0) + '</span>' : "") +
         '<span class="chip-tag"><i></i>' + joinedLabel(c.totalClaims) + '</span>' +
         (endTxt ? '<span class="chip-tag"><i></i>' + esc(endTxt) + '</span>' : "") +
       '</div>' +
       '<div class="camp-foot">' +
-        '<a class="btn ' + (live ? "btn-dark" : "btn-ghost") + '" href="#c/' + esc(c.slug) + '">' + (live ? "Join campaign →" : "View campaign →") + '</a>' +
+        '<a class="btn ' + (live ? "btn-dark" : "btn-ghost") + '" href="#c/' + esc(c.slug) + '">' + (live ? "Join campaign →" : soon ? "View campaign →" : "View campaign →") + '</a>' +
         (c.xUrl ? '<span class="camp-x"><a href="' + esc(c.xUrl) + '" target="_blank" rel="noopener">On X ↗</a></span>' : '') +
       '</div>' +
     '</div>';
@@ -10021,12 +10024,24 @@ $$("[data-scroll]").forEach((a) => {
     try { r = await jsonp({ action: "listPublicCampaigns" }); }
     catch (e) { wrap.innerHTML = '<span class="token-empty">Couldn’t reach the campaign server. Check your connection and try again.</span>'; return; }
     if (!r || !r.ok) { wrap.innerHTML = '<span class="token-empty">Couldn’t load campaigns right now. Please try again later.</span>'; return; }
-    const list = (r.campaigns || []).filter((c) => {
+    const all = (r.campaigns || []).filter((c) => {
       const st = String(c.status || "").toLowerCase();
-      return st === "live" || st === "ended";
+      return st === "live" || st === "soon" || st === "ended";
     });
-    if (!list.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No live campaigns right now — check back soon.</span>'; return; }
-    wrap.innerHTML = list.map(campaignCardHtml).join("");
+    if (!all.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No campaigns right now — check back soon.</span>'; return; }
+    const liveList = all.filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c));
+    const soonList = all.filter((c) => String(c.status || "").toLowerCase() === "soon" && !campEnded(c));
+    const endedList = all.filter((c) => campEnded(c) || String(c.status || "").toLowerCase() === "ended");
+    const sec = (title, sub, arr, emptyTxt) =>
+      '<div class="camp-sec">' +
+        '<div class="camp-sec-head"><h3>' + esc(title) + '</h3><span>' + esc(sub) + '</span></div>' +
+        (arr.length ? '<div class="camp-grid">' + arr.map(campaignCardHtml).join("") + '</div>'
+          : '<div class="camp-sec-empty">' + esc(emptyTxt) + '</div>') +
+      '</div>';
+    wrap.innerHTML =
+      sec("Live campaigns", liveList.length + (liveList.length === 1 ? " campaign" : " campaigns"), liveList, "No live campaigns right now — check back soon.") +
+      sec("Coming soon", soonList.length + (soonList.length === 1 ? " campaign" : " campaigns"), soonList, "No upcoming campaigns yet.") +
+      sec("Ended", endedList.length + (endedList.length === 1 ? " campaign" : " campaigns"), endedList, "No ended campaigns yet.");
   }
   async function loadHomeCampaigns() {
     const wrap = document.getElementById("homeCampaigns");
@@ -10034,10 +10049,11 @@ $$("[data-scroll]").forEach((a) => {
     try {
       const r = await jsonp({ action: "listPublicCampaigns" });
       if (!r || !r.ok) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now.</span>'; return; }
-      const all = (r.campaigns || []).filter((c) => { const st = String(c.status || "").toLowerCase(); return st === "live" || st === "ended"; });
-      const liveList = all.filter((c) => !campEnded(c));
-      const endedList = all.filter((c) => campEnded(c));
-      const list = liveList.concat(endedList).slice(0, 3);
+      const all = (r.campaigns || []).filter((c) => { const st = String(c.status || "").toLowerCase(); return st === "live" || st === "soon" || st === "ended"; });
+      const liveList = all.filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c));
+      const soonList = all.filter((c) => String(c.status || "").toLowerCase() === "soon" && !campEnded(c));
+      const endedList = all.filter((c) => campEnded(c) || String(c.status || "").toLowerCase() === "ended");
+      const list = liveList.concat(soonList, endedList).slice(0, 3);
       if (!list.length) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now — <a href="#manager" style="text-decoration:underline">start one</a>.</span>'; return; }
       wrap.innerHTML = list.map(campaignCardHtml).join("");
     } catch (e) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now.</span>'; }

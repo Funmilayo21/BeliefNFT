@@ -121,6 +121,19 @@
 .req-meta b{font-family:var(--display);font-size:17px;font-weight:700;color:var(--ink);line-height:1.2}
 @media(max-width:560px){.req-card{padding:16px 14px 12px;border-radius:14px}.req-meta{gap:8px}.req-meta b{font-size:15px}}
 </style>
+<style>
+/* Campaigns page — grouped sections: Live / Coming soon / Ended */
+#campaignsList.camp-list{display:block}
+.camp-sec{margin-top:26px}
+.camp-sec:first-child{margin-top:10px}
+.camp-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:14px}
+.camp-sec-head h3{font-family:var(--display);font-size:clamp(20px,2.4vw,26px);margin:0}
+.camp-sec-head span{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.camp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.camp-sec-empty{border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted);font-size:13.5px;background:rgba(255,255,255,.3)}
+.camp-card.soon{opacity:.96}
+.chip-tag.soon{color:var(--gold);border-color:rgba(169,136,78,.45);background:rgba(169,136,78,.08)}
+</style>
 </head>
 <body id="top">
 
@@ -1661,7 +1674,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261224-84"></script>
+<script src="app.js?v=20261224-85"></script>
 <script src="sw-init.js?v=20261223-71"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
