@@ -1178,6 +1178,31 @@ const BeliefDiscord = (function () {
   function oauthConfigured() { return !!(cfg && (cfg.oauthConfigured || cfg.configured)); }
   function roleText(role) { return role ? ("role: " + role) : ""; }
   function connect(role, onUpdate, guildId) {
+    // On phones a popup opens a separate tab and the original tab ends up showing a
+    // stale "cancelled" error. Force the same-tab flow there: the return handler
+    // brings the user back to this campaign with the task already verified.
+    if (window.innerWidth < 820 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || "")) {
+      try {
+        var __origOpen = window.open;
+        window.open = function () { return null; };
+        setTimeout(function () { try { window.open = __origOpen; } catch (e) {} }, 4000);
+      } catch (e) {}
+    }
+    // Re-check the backend once when the popup closes or times out: the user may
+    // have completed the verification in another tab.
+    var finalRecheck = function () {
+      jsonp({ action: "discordCheck", state: state, role: role || "" }).then(function (r) {
+        if (r && r.ok && r.connected && r.memberOk && r.roleOk) {
+          finish({ ok: true, configured: true, state: state, username: r.username || "", discordId: r.discordId || "", memberOk: true, roleOk: true });
+        } else if (r && r.ok && r.memberOk && !r.roleOk) {
+          finish({ ok: true, configured: true, state: state, username: r.username || "", discordId: r.discordId || "", memberOk: true, roleOk: false });
+        } else if (r && r.ok && !r.memberOk) {
+          finish({ ok: true, configured: true, state: state, username: r.username || "", discordId: r.discordId || "", memberOk: false, roleOk: false });
+        } else {
+          finish({ ok: false, error: "Discord connection was cancelled or failed." });
+        }
+      }).catch(function () { finish({ ok: false, error: "Discord connection was cancelled or failed." }); });
+    };
     return new Promise(async (resolve) => {
       // Open the popup synchronously inside the click so browsers do not block it.
       let win = null;
@@ -1321,7 +1346,7 @@ const BeliefDiscordPanel = (function () {
             let tries = 0;
             const kick = () => { if (done) return; tries++; pollOnce().then(() => { if (!done && tries < 6) setTimeout(kick, 500); }); };
             kick();
-          } else finish({ ok: false, error: "Discord connection was cancelled or failed." });
+          } else finalRecheck();
         };
         if (!win) {
           resolve({ ok: false, error: "Popup blocked — allow popups for this site and try again.", url: r.url });
