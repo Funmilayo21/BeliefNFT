@@ -10884,6 +10884,16 @@ $$("[data-scroll]").forEach((a) => {
 /* ==========================================================
    Boot
    ========================================================== */
+// Path URLs (/swap, /stake, /claim ...) → the matching hash route, so shared
+// links like beliefnft.site/swap open that section directly.
+(function () {
+  try {
+    var pth = String(location.pathname || "/").replace(/^\/+|\/+$/g, "").toLowerCase();
+    if (pth && ["claim", "stake", "flip", "swap", "campaigns", "announcements", "roadmap", "activity"].indexOf(pth) >= 0 && !location.hash) {
+      history.replaceState(null, "", "/#" + pth);
+    }
+  } catch (e) {}
+})();
 currentRoute = routeFromHash();
 paintRoute(currentRoute);
 if (/^#discord=/.test(location.hash || "")) {
