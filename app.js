@@ -1419,16 +1419,16 @@ async function handleDiscordReturnHash() {
   h.replace(/^#/, "").split("&").forEach((kv) => { const i = kv.indexOf("="); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
   const okFlag = q.discord === "ok" || q.ok === "ok";
   const pend = DCPending.read();
-  if (!pend || !pend.slug) { try { history.replaceState(null, "", "#campaigns"); } catch (e) {} return true; }
+  if (!pend || !pend.slug) { try { history.replaceState(null, "", "/campaigns"); } catch (e) {} return true; }
   const isClaim = String(pend.slug).indexOf("__claim") === 0;
   const goCamp = (extraHash) => {
     if (isClaim) {
-      try { history.replaceState(null, "", "#claim"); } catch (e) {}
+      try { history.replaceState(null, "", "/claim"); } catch (e) {}
       try { if (typeof onRouteChange === "function") onRouteChange(); } catch (e) {}
       try { if (window.__claimOnShow) window.__claimOnShow(); } catch (e) {}
       return;
     }
-    try { history.replaceState(null, "", "#c/" + encodeURIComponent(pend.slug) + (extraHash || "")); } catch (e) {}
+    try { history.replaceState(null, "", "/c/" + encodeURIComponent(pend.slug) + (extraHash || "")); } catch (e) {}
     try { if (window.__campaignOnShow) window.__campaignOnShow(pend.slug); } catch (e) {}
     try { if (typeof onRouteChange === "function") onRouteChange(); } catch (e) {}
   };
@@ -1973,20 +1973,63 @@ const ROUTES = ["home", "claim", "stake", "flip", "swap", "campaigns", "announce
 const ALL_VIEWS = ROUTES.concat(["campaign"]);
 let currentRoute = "";
 
-function campaignSlugFromHash() {
-  const h = (location.hash || "").replace(/^#/, "");
+/* Clean path router.
+   Real URLs: /, /claim, /stake, /flip, /swap, /campaigns, /announcements,
+   /roadmap, /activity, /myclaims, /manager, /admin and /c/<slug>.
+   Old #hash links (#claim, #c/<slug>, ...) still open the right page and are
+   silently rewritten to the clean path. Home-page anchors (#gallery, #how,
+   #faq) stay as hashes. */
+function _legacyHashTarget() {
+  const h = String(location.hash || "").replace(/^#/, "");
+  if (!h) return null;
   if (h.indexOf("c/") === 0) {
     const s = h.slice(2).split("?")[0];
-    try { return decodeURIComponent(s).trim(); } catch (e) { return s.trim(); }
+    try { return { route: "campaign", slug: decodeURIComponent(s).trim() }; } catch (e) { return { route: "campaign", slug: s.trim() }; }
   }
-  return "";
+  const clean = h.split("?")[0];
+  if (ROUTES.indexOf(clean) >= 0) return { route: clean, slug: "" };
+  return null;
+}
+
+function campaignSlugFromHash() {
+  const m = /^\/c\/([^\/?#]+)/.exec(location.pathname || "");
+  if (m) { try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1].trim(); } }
+  const lg = _legacyHashTarget();
+  return (lg && lg.route === "campaign") ? lg.slug : "";
 }
 
 function routeFromHash() {
-  const h = (location.hash || "#home").replace(/^#/, "");
-  if (h.indexOf("c/") === 0) return "campaign";
-  const clean = h.split("?")[0];
-  return ROUTES.indexOf(clean) >= 0 ? clean : "home";
+  const seg = String(location.pathname || "/").replace(/^\/+|\/+$/g, "").toLowerCase();
+  if (seg.indexOf("c/") === 0) return "campaign";
+  if (ROUTES.indexOf(seg) >= 0) return seg;
+  const lg = _legacyHashTarget();
+  return lg ? lg.route : "home";
+}
+
+function pathForRoute(route, slug) {
+  if (route === "campaign") return "/c/" + encodeURIComponent(slug || "");
+  if (!route || route === "home") return "/";
+  return "/" + route;
+}
+
+/* Rewrite old #hash URLs (and /home) to the clean path without reloading. */
+function normalizeUrl(route, slug) {
+  try {
+    const want = pathForRoute(route, slug || campaignSlugFromHash());
+    const search = location.search || "";
+    const cur = location.pathname + search + location.hash;
+    const keepQuery = (route === "manager" || route === "announcements" || route === "claim");
+    const target = want + (keepQuery ? search : "");
+    if (route === "home") {
+      // keep an in-page anchor (#gallery, #how ...) on the home page
+      const lg = _legacyHashTarget();
+      const anchor = lg ? "" : (location.hash && location.hash !== "#home" ? location.hash : "");
+      const t2 = "/" + anchor;
+      if (cur !== t2) history.replaceState(null, "", t2);
+      return;
+    }
+    if (cur !== target) history.replaceState(null, "", target);
+  } catch (e) {}
 }
 
 function paintRoute(route) {
@@ -2043,29 +2086,24 @@ function updateNavStyle() {
 }
 
 function syncPathForRoute() {
-  try {
-    var known = ["claim", "stake", "flip", "swap", "campaigns", "announcements", "roadmap", "activity"];
-    var h = String(location.hash || "");
-    if (h.indexOf("#c/") === 0 || h.indexOf("#campaign") === 0) return; // campaign links keep #c/slug
-    var want = known.indexOf(currentRoute) >= 0 ? "/" + currentRoute : "/";
-    if (location.pathname !== want || location.hash) history.replaceState(null, "", want + (location.search || ""));
-  } catch (e) {}
+  normalizeUrl(currentRoute, campaignSlugFromHash());
 }
 function onRouteChange() {
-  let raw = (location.hash || "#home").replace(/^#/, "");
-  if (!raw) {
-    var __pth = String(location.pathname || "/").replace(/^\/+|\/+$/g, "").toLowerCase();
-    if (["claim", "stake", "flip", "swap", "campaigns", "announcements", "roadmap", "activity"].indexOf(__pth) >= 0) raw = __pth;
-  }
+  const lg = _legacyHashTarget();
   const route = routeFromHash();
   const changed = route !== currentRoute;
   currentRoute = route;
+  if (route === "campaign") normalizeUrl("campaign", campaignSlugFromHash());
+  else if (lg || route !== "home") normalizeUrl(route);
   paintRoute(route);
-  if (ROUTES.indexOf(raw.split("?")[0]) >= 0 || route === "campaign") {
+  if (lg || route === "campaign") {
+    if (changed) window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+  } else if (route !== "home") {
     if (changed) window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
   } else {
-    // in-page anchor on home (e.g. #roadmap, #gallery, #faq)
-    const target = document.getElementById(raw);
+    // in-page anchor on home (e.g. #gallery, #how, #faq)
+    const raw = String(location.hash || "").replace(/^#/, "");
+    const target = raw ? document.getElementById(raw) : null;
     if (target) {
       setTimeout(() => target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }), 30);
     } else if (changed) {
@@ -2078,23 +2116,37 @@ window.addEventListener("hashchange", function () {
   if (/^#discord=/.test(location.hash || "")) { handleDiscordReturnHash().then(function (handled) { if (!handled) onRouteChange(); }); return; }
   onRouteChange();
 });
+window.addEventListener("popstate", function () {
+  if (/^#discord=/.test(location.hash || "")) return;
+  onRouteChange();
+});
 
 // Direct route switching: works even where hash navigation or history.replaceState is blocked
 // (sandboxed previews, embedded browsers, some hosts). The view changes immediately; the URL is best-effort.
 function setUrlHash(id) {
+  // Route ids become clean paths; anything else stays an in-page hash anchor.
   try {
-    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+    if (ROUTES.indexOf(id) >= 0 || String(id).indexOf("c/") === 0) {
+      const isC = String(id).indexOf("c/") === 0;
+      const target = isC ? "/c/" + encodeURIComponent(id.slice(2)) : pathForRoute(id);
+      const cur = location.pathname + (location.search || "") + location.hash;
+      if (cur !== target) history.pushState(null, "", target);
+      return;
+    }
+    const target = "/" + (location.pathname === "/" ? "" : "") + "#" + id;
+    if (location.hash !== "#" + id) history.replaceState(null, "", "/#" + id);
   } catch (err) { /* ignore */ }
-  if (location.hash !== "#" + id) {
-    try { location.hash = id; } catch (err2) { /* ignore */ }
-  }
 }
 function navigateTo(id) {
   if (ROUTES.indexOf(id) >= 0 || String(id).indexOf("c/") === 0) {
     const route = String(id).indexOf("c/") === 0 ? "campaign" : id;
     const changed = currentRoute !== route;
     currentRoute = route;
-    setUrlHash(id);
+    try {
+      if (String(id).indexOf("c/") === 0) history.pushState(null, "", "/c/" + encodeURIComponent(id.slice(2)));
+      else if (id === "home") history.pushState(null, "", "/");
+      else history.pushState(null, "", pathForRoute(id));
+    } catch (e) {}
     paintRoute(route);
     if (changed) window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
     return true;
@@ -2110,11 +2162,26 @@ function navigateTo(id) {
 }
 
 document.addEventListener("click", (e) => {
+  // Clean-path links (/swap, /claim, /c/<slug> ...) navigate in-app (no reload).
+  const pa = e.target && e.target.closest ? e.target.closest('a[href^="/"]') : null;
+  if (pa && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pa.target !== "_blank" && !pa.hasAttribute("download")) {
+    const href = pa.getAttribute("href") || "";
+    let path = href.split("?")[0].split("#")[0];
+    const seg = path.replace(/^\/+|\/+$/g, "");
+    if (path === "/" || ROUTES.indexOf(seg) >= 0 || seg.indexOf("c/") === 0) {
+      e.preventDefault();
+      const q = href.indexOf("?") >= 0 ? href.slice(href.indexOf("?")) : "";
+      if (seg.indexOf("c/") === 0) navigateTo("c/" + decodeURIComponent(seg.slice(2)));
+      else navigateTo(seg || "home");
+      if (q) { try { history.replaceState(null, "", (seg.indexOf("c/") === 0 ? "/c/" + seg.slice(2) : (seg ? "/" + seg : "/")) + q); } catch (e2) {} }
+      return;
+    }
+  }
   const a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
   if (!a) return;
   const id = (a.getAttribute("href") || "").slice(1);
   if (!id) return;
-  if (ROUTES.indexOf(id) >= 0 || a.hasAttribute("data-route")) {
+  if (ROUTES.indexOf(id) >= 0 || id.indexOf("c/") === 0 || a.hasAttribute("data-route")) {
     e.preventDefault();
     navigateTo(id);
     return;
@@ -2134,12 +2201,12 @@ $$("[data-scroll]").forEach((a) => {
     e.preventDefault();
     const id = a.dataset.scroll;
     if (currentRoute !== "home") {
-      location.hash = "#home";
+      navigateTo("home");
       setTimeout(() => { const t = document.getElementById(id); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80);
     } else {
       const t = document.getElementById(id);
       if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-      history.replaceState(null, "", "#" + id);
+      try { history.replaceState(null, "", "/#" + id); } catch (e2) {}
     }
   });
 });
@@ -7912,7 +7979,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         document.getElementById("mgrRsPass").value = "";
         { const p2 = document.getElementById("mgrRsPass2"); if (p2) p2.value = ""; }
         mgrMsg("mgrRsMsg", r.message || "Password updated. You can sign in now.", "ok");
-        try { history.replaceState(null, "", location.pathname + "#manager"); } catch (e) {}
+        try { history.replaceState(null, "", "/manager"); } catch (e) {}
         setTimeout(() => showAuthPane("login"), 1200);
       } else {
         mgrMsg("mgrRsMsg", (r && r.error) || "Couldn’t reset the password.");
@@ -7966,7 +8033,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         '<div class="mgr-actions">' +
           '<button class="btn btn-ghost btn-sm" type="button" data-mgr-edit="' + esc(c.id) + '">Edit</button>' +
           '<button class="btn btn-dark btn-sm" type="button" data-mgr-claims="' + esc(c.id) + '">Claims (' + (c.totalClaims || 0) + ')</button>' +
-          '<a class="btn btn-ghost btn-sm" href="#c/' + esc(c.slug) + '" target="_blank" rel="noopener">Open page ↗</a>' +
+          '<a class="btn btn-ghost btn-sm" href="/c/' + esc(c.slug) + '" target="_blank" rel="noopener">Open page ↗</a>' +
           '<button class="btn btn-ghost btn-sm" type="button" data-mgr-copy="' + esc(c.slug) + '">Copy link</button>' +
           '<button class="btn btn-ghost btn-sm" type="button" data-mgr-del="' + esc(c.id) + '" style="color:var(--err)">Delete</button>' +
         '</div>' +
@@ -8975,7 +9042,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           if ((r.push.error && (!r.push.ok || (r.push.sent || 0) < (r.push.total || 0)))) pushWarn = true;
           if (r.push.ok && (r.push.total || 0) > 0 && (r.push.sent || 0) === 0) pushWarn = true;
         }
-        mgrMsg("mgrMsg", "Campaign saved." + (r.campaign && r.campaign.slug ? " Public link: #c/" + r.campaign.slug : "") + extra + pushTxt, (r.discordPost && r.discordPost.error) || pushWarn ? "warn" : "ok");
+        mgrMsg("mgrMsg", "Campaign saved." + (r.campaign && r.campaign.slug ? " Public link: /c/" + r.campaign.slug : "") + extra + pushTxt, (r.discordPost && r.discordPost.error) || pushWarn ? "warn" : "ok");
       } else {
         mgrMsg("cbMsg", (r && r.error) || "Couldn’t save the campaign.");
       }
@@ -9107,7 +9174,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     '</tr>';
   }
   function mgrClaimsSubText(camp, claims) {
-    return "Public link: #c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " entry" : " entries") + " + pinned owner";
+    return "Public link: /c/" + camp.slug + " · " + spotLeftLabel("GTD", camp.gtdCount, 0) + " · " + spotLeftLabel("FCFS", camp.fcfsCount, 0) + " · " + claims.length + (claims.length === 1 ? " entry" : " entries") + " + pinned owner";
   }
   function mgrUpdateClaimsHeader() {
     const camp = mgrState.adminCampaign || {};
@@ -10105,7 +10172,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       }
     });
     const _dcmsg = (function () {
-      const m = /[#&]dcmsg=([^&]+)/.exec(location.hash || "");
+      const m = /[#?&]dcmsg=([^&]+)/.exec((location.hash || "") + (location.search || ""));
       if (!m) return "";
       try { return decodeURIComponent(m[1]); } catch (e) { return ""; }
     })();
@@ -10113,7 +10180,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const st0 = document.createElement("div");
       st0.className = "task-status err"; st0.style.marginTop = "8px"; st0.textContent = _dcmsg;
       list.appendChild(st0);
-      try { history.replaceState(null, "", "#c/" + encodeURIComponent(cp.slug)); } catch (e) {}
+      try { history.replaceState(null, "", "/c/" + encodeURIComponent(cp.slug)); } catch (e) {}
     }
     cpPaintTaskClasses();
     const note = document.getElementById("cpTaskNote");
@@ -10442,7 +10509,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         (endTxt ? '<span class="chip-tag"><i></i>' + esc(endTxt) + '</span>' : "") +
       '</div>' +
       '<div class="camp-foot">' +
-        '<a class="btn ' + (live ? "btn-dark" : "btn-ghost") + '" href="#c/' + esc(c.slug) + '">' + (live ? "Join campaign →" : soon ? "View campaign →" : "View campaign →") + '</a>' +
+        '<a class="btn ' + (live ? "btn-dark" : "btn-ghost") + '" href="/c/' + esc(c.slug) + '">' + (live ? "Join campaign →" : soon ? "View campaign →" : "View campaign →") + '</a>' +
         (c.xUrl ? '<span class="camp-x"><a href="' + esc(c.xUrl) + '" target="_blank" rel="noopener">On X ↗</a></span>' : '') +
       '</div>' +
     '</div>';
@@ -10609,6 +10676,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     let reset = params.get("reset") || "";
     const hq = (location.hash || "").split("?")[1];
     if (!reset && hq) { try { reset = new URLSearchParams(hq).get("reset") || ""; } catch (e) {} }
+    if (!reset) { try { const rm = /[?&]reset=([^&]+)/.exec(location.search || ""); if (rm) reset = decodeURIComponent(rm[1]); } catch (e) {} }
     if (reset) {
       mgrState.resetToken = reset;
       showAuth();
@@ -10842,7 +10910,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
             '<div class="act-body">' +
               '<div class="act-title">' + uvEsc(c.name) + (c.kind === "campaign" ? ' <span class="act-sub" style="display:inline">· campaign</span>' : "") + '</div>' +
               '<div class="act-sub">' + (tier ? tier + " spot" : "Spot") + ' · ' + uvEsc(uvStatusLabel(c.status)) + (c.xHandle ? ' · ' + uvEsc(c.xHandle) : "") + (c.timestamp ? ' · ' + uvEsc(uvFmt(c.timestamp)) : '') + '</div>' +
-              '<div class="act-sub">' + (c.kind === "campaign" ? '<a href="#c/' + uvEsc(c.slug) + '" style="text-decoration:underline">Open campaign →</a>' : '<a href="#claim" style="text-decoration:underline">Open claim page →</a>') + '</div>' +
+              '<div class="act-sub">' + (c.kind === "campaign" ? '<a href="/c/' + uvEsc(c.slug) + '" style="text-decoration:underline">Open campaign →</a>' : '<a href="/claim" style="text-decoration:underline">Open claim page →</a>') + '</div>' +
             '</div>' +
             '<div class="act-side">' +
               (tier ? '<span class="badge-tier ' + (tier === "GTD" ? "gtd" : "fcfs") + '">' + tier + '</span>' : "") +
@@ -10934,7 +11002,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           timestamp: c.timestamp || "",
           badge: uvStatusLabel(c.status),
           badgeCls: uvStatusCls(c.status),
-          link: c.kind === "campaign" ? "#c/" + c.slug : "#claim"
+          link: c.kind === "campaign" ? "/c/" + c.slug : "/claim"
         });
       });
       const flips = (flipsRes && flipsRes.ok && Array.isArray(flipsRes.flips)) ? flipsRes.flips : [];
@@ -11034,19 +11102,18 @@ window.addEventListener("pageshow", () => taskCountdownRun());
 /* ==========================================================
    Boot
    ========================================================== */
-// Path URLs (/swap, /stake, /claim ...) → the matching hash route, so shared
-// links like beliefnft.site/swap open that section directly.
+// Path URLs (/swap, /c/<slug> ...) are the real routes now. Old #hash links
+// still work and are rewritten to the clean path on load.
 (function () {
   try {
-    var pth = String(location.pathname || "/").replace(/^\/+|\/+$/g, "").toLowerCase();
-    if (pth && ["claim", "stake", "flip", "swap", "campaigns", "announcements", "roadmap", "activity"].indexOf(pth) >= 0 && !location.hash) {
-      history.replaceState(null, "", "/#" + pth);
-    }
+    var seg = String(location.pathname || "/").replace(/^\/+|\/+$/g, "").toLowerCase();
+    if (seg === "home") { history.replaceState(null, "", "/" + (location.hash || "")); }
   } catch (e) {}
 })();
 currentRoute = routeFromHash();
+if (currentRoute === "campaign") normalizeUrl("campaign", campaignSlugFromHash());
+else if (_legacyHashTarget() || currentRoute !== "home") normalizeUrl(currentRoute);
 paintRoute(currentRoute);
-  syncPathForRoute();
 if (/^#discord=/.test(location.hash || "")) {
   handleDiscordReturnHash();
 }
@@ -11148,7 +11215,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
           nw.textContent = " NEW";
           link.appendChild(nw);
           link.addEventListener("click", () => {
-            try { location.hash = "#announcements?id=" + encodeURIComponent(a.id); } catch (e) {}
+            try { navigateTo("announcements"); history.replaceState(null, "", "/announcements?id=" + encodeURIComponent(a.id)); } catch (e) {}
           });
           row.appendChild(link);
         } else if (it.handle) {
@@ -11510,7 +11577,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     el.className = "msg" + (t ? " show " + (kind || "err") : "");
   }
   function hashAnnId() {
-    var h = String(location.hash || "");
+    var h = String(location.hash || "") + String(location.search || "");
     var m = /[?&]id=([^&]+)/.exec(h);
     if (!m) return "";
     try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
@@ -12275,17 +12342,6 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   });
 })();
 
-/* Pretty campaign URLs: /c/<slug> opens the campaign page */
-(function () {
-  try {
-    var m = /^\/c\/([^\/?#]+)\/?$/.exec(location.pathname || "");
-    if (m) {
-      var slug = decodeURIComponent(m[1]);
-      history.replaceState(null, "", "/#c/" + encodeURIComponent(slug));
-      if (typeof window.__openCampaignBySlug === "function") window.__openCampaignBySlug(slug);
-    }
-  } catch (e) {}
-})();
 
 /* marker-test */
 

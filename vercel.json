@@ -205,6 +205,22 @@
     {
       "source": "/activity",
       "destination": "/api/page?p=activity"
+    },
+    {
+      "source": "/manager",
+      "destination": "/api/page?p=manager"
+    },
+    {
+      "source": "/admin",
+      "destination": "/api/page?p=admin"
+    },
+    {
+      "source": "/myclaims",
+      "destination": "/api/page?p=myclaims"
+    },
+    {
+      "source": "/home",
+      "destination": "/api/page?p=home"
     }
   ]
 }
