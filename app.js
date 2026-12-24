@@ -1224,11 +1224,11 @@ const BeliefDiscord = (function () {
           else finish({ ok: false, configured: true, error: "Discord connection was cancelled or failed." });
         };
         if (!win) {
-          resolve({ ok: false, configured: true, error: "Popup blocked — allow popups for this site and try again.", url: r.url });
+          resolve({ ok: false, configured: true, blocked: true, error: "Popup blocked — allow popups for this site and try again.", url: r.url });
           return;
         }
         try { win.location.href = r.url; } catch (e) { win = window.open(r.url, "belief_discord", "width=520,height=720"); }
-        if (!win) { finish({ ok: false, configured: true, error: "Popup blocked — allow popups for this site and try again.", url: r.url }); return; }
+        if (!win) { finish({ ok: false, configured: true, blocked: true, error: "Popup blocked — allow popups for this site and try again.", url: r.url }); return; }
         if (onUpdate) onUpdate("Waiting for Discord authorization…");
         setTimeout(pollOnce, 2500);
         poll = setInterval(pollOnce, 600);
@@ -1361,6 +1361,74 @@ const BeliefDiscordPanel = (function () {
   return { connect };
 })();
 
+/* ---------- Discord verification memory (campaign page) ----------
+   Remembers which campaign/task started a Discord verification and the
+   verified result, so returning from Discord (even in a new tab on mobile)
+   lands back on the campaign page with the task already verified. */
+const DCPending = {
+  save(o) { try { localStorage.setItem("belief_dc_pending", JSON.stringify(Object.assign({ at: Date.now() }, o))); } catch (e) {} },
+  read() { try { const o = JSON.parse(localStorage.getItem("belief_dc_pending") || "null"); if (!o || Date.now() - (o.at || 0) > 20 * 60000) return null; return o; } catch (e) { return null; } },
+  clear() { try { localStorage.removeItem("belief_dc_pending"); } catch (e) {} }
+};
+function dcVerifiedRead(slug) {
+  try { const o = JSON.parse(localStorage.getItem("belief_dc_verified_" + String(slug || "").toLowerCase()) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; }
+}
+function dcVerifiedSave(slug, key, data) {
+  try {
+    const o = dcVerifiedRead(slug);
+    o[String(key)] = Object.assign({ at: Date.now() }, data);
+    localStorage.setItem("belief_dc_verified_" + String(slug || "").toLowerCase(), JSON.stringify(o));
+  } catch (e) {}
+}
+function dcVerifiedGet(slug, key) {
+  const o = dcVerifiedRead(slug);
+  const v = o[String(key)];
+  if (!v || Date.now() - (v.at || 0) > 25 * 60000) return null;
+  return v;
+}
+/* Return from Discord OAuth: /#discord=ok&dstate=… (or #discord=error) */
+async function handleDiscordReturnHash() {
+  const h = String(location.hash || "");
+  if (h.indexOf("#discord=") !== 0) return false;
+  const q = {};
+  h.replace(/^#/, "").split("&").forEach((kv) => { const i = kv.indexOf("="); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+  const okFlag = q.discord === "ok" || q.ok === "ok";
+  const pend = DCPending.read();
+  if (!pend || !pend.slug) { try { history.replaceState(null, "", "#campaigns"); } catch (e) {} return true; }
+  const isClaim = String(pend.slug).indexOf("__claim") === 0;
+  const goCamp = (extraHash) => {
+    if (isClaim) {
+      try { history.replaceState(null, "", "#claim"); } catch (e) {}
+      try { if (typeof onRouteChange === "function") onRouteChange(); } catch (e) {}
+      try { if (window.__claimOnShow) window.__claimOnShow(); } catch (e) {}
+      return;
+    }
+    try { history.replaceState(null, "", "#c/" + encodeURIComponent(pend.slug) + (extraHash || "")); } catch (e) {}
+    try { if (window.__campaignOnShow) window.__campaignOnShow(pend.slug); } catch (e) {}
+    try { if (typeof onRouteChange === "function") onRouteChange(); } catch (e) {}
+  };
+  if (okFlag && q.dstate) {
+    try {
+      const c = await jsonp({ action: "discordCheck", state: q.dstate, role: pend.role || "" });
+      if (c && c.ok && c.connected && c.memberOk && c.roleOk) {
+        dcVerifiedSave(pend.slug, pend.taskId || pend.idx, { discordState: q.dstate, discordUsername: c.username || c.discordUsername || "", discordId: c.discordId || "", role: pend.role || "" });
+        DCPending.clear();
+        goCamp();
+        return true;
+      }
+      DCPending.clear();
+      goCamp("#dcmsg=" + encodeURIComponent(c && c.error ? c.error : "Discord verification failed — please press Connect Discord again."));
+      return true;
+    } catch (e) {
+      DCPending.clear();
+      goCamp("#dcmsg=" + encodeURIComponent("Couldn’t confirm Discord verification — press Connect Discord again."));
+      return true;
+    }
+  }
+  DCPending.clear();
+  goCamp("#dcmsg=" + encodeURIComponent("Discord connection was cancelled. Press Connect Discord to try again."));
+  return true;
+}
 var _tierPickCb = null;
 function openTierModal(opts) {
   opts = opts || {};
@@ -1968,7 +2036,10 @@ function onRouteChange() {
   }
 }
 
-window.addEventListener("hashchange", onRouteChange);
+window.addEventListener("hashchange", function () {
+  if (/^#discord=/.test(location.hash || "")) { handleDiscordReturnHash().then(function (handled) { if (!handled) onRouteChange(); }); return; }
+  onRouteChange();
+});
 
 // Direct route switching: works even where hash navigation or history.replaceState is blocked
 // (sandboxed previews, embedded browsers, some hosts). The view changes immediately; the URL is best-effort.
@@ -2810,7 +2881,7 @@ $$("[data-scroll]").forEach((a) => {
         const hint = isDiscord
           ? (discordVerify
               ? (extInvite
-                  ? "Join the Discord server using the button above, then press Connect Discord — we check that you joined the server."
+                  ? "Join the Discord server using the button above" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord — we check that you joined" + (t.role ? " and have the role" : "") + "."
                   : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
               : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
           : t.type === "comment" ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
@@ -2885,6 +2956,21 @@ $$("[data-scroll]").forEach((a) => {
         refreshSubmit();
       });
     });
+    // Restore Discord tasks verified earlier (after returning from Discord in another tab).
+    (function () {
+      const _claimSlug2 = (typeof selectedProject !== "undefined" && selectedProject && selectedProject.id) ? ("__claim_" + selectedProject.id) : "__claim__";
+      tasks.forEach((t, i) => {
+        if (t.type !== "discord") return;
+        const cur = taskState[i];
+        if (cur && cur.done && !cur.discordState) return;
+        const v = (cur && cur.discordState) ? cur : dcVerifiedGet(_claimSlug2, t.id || String(i));
+        if (v && v.discordState) {
+          if (!cur || !cur.done) taskState[i] = { done: true, link: t.url || "", discordState: v.discordState, discordUsername: v.discordUsername || "", discordId: v.discordId || "", discordRoleOk: "true", role: v.role || t.role || "" };
+          const st = $('[data-tstatus="' + i + '"]', C.taskList);
+          if (st) { st.className = "task-status ok"; st.textContent = "✓ Connected as @" + (v.discordUsername || "you") + " — " + (t.role ? "role verified" : "server membership verified") + "."; }
+        }
+      });
+    })();
     $$("[data-tdiscord]", C.taskList).forEach((btn) => {
       btn.addEventListener("click", async () => {
         const i = Number(btn.dataset.tdiscord);
@@ -2895,12 +2981,15 @@ $$("[data-scroll]").forEach((a) => {
         btn.textContent = "Connecting…";
         if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
         const taskInvite = (task.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(task.url)) ? task.url : "";
+        const _claimSlug = (typeof selectedProject !== "undefined" && selectedProject && selectedProject.id) ? ("__claim_" + selectedProject.id) : "__claim__";
+        DCPending.save({ slug: _claimSlug, idx: i, taskId: task.id || String(i), role: task.role || "" });
         const res = await BeliefDiscord.connect(task.role || "", (m) => {
           if (status) { status.className = "task-status"; status.textContent = m; }
         }, taskInvite || task.guildId || "");
         btn.disabled = false;
         btn.textContent = oldTxt;
         if (!res.ok) {
+          if (res.blocked && res.url) { if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; } location.href = res.url; return; }
           taskState[i] = null;
           if (status) { status.className = "task-status err"; status.textContent = res.error || "Discord connection failed."; }
         } else if (!res.memberOk) {
@@ -2911,6 +3000,8 @@ $$("[data-scroll]").forEach((a) => {
           if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — required role missing" + (task.role ? " (“" + task.role + "”)" : "") + "."; }
         } else {
           taskState[i] = { done: true, link: task.url || "", discordState: res.state, discordUsername: res.username, discordId: res.discordId, discordRoleOk: "true", role: task.role || "" };
+          dcVerifiedSave(_claimSlug, task.id || String(i), { discordState: res.state, discordUsername: res.username, discordId: res.discordId, role: task.role || "" });
+          DCPending.clear();
           if (status) { status.className = "task-status ok"; status.textContent = "✓ Connected as @" + res.username + " — " + (task.role ? "role verified" : "server membership verified") + "."; }
         }
         paintTasks();
@@ -8545,7 +8636,7 @@ $$("[data-scroll]").forEach((a) => {
           '<input class="input mono" data-tf="tagCount" type="number" min="1" max="10" step="1" placeholder="Friends to tag" value="' + esc(t.tagCount || 1) + '"' + ((t.type === "tag") ? "" : " hidden") + '>' +
           '<select class="input" data-tf="role" multiple size="4"' + (isDiscord ? "" : " hidden") + '>' + cbRoleOptionsHtml(t.role || "") + '</select>' +
           '<label class="mgr-verify" data-tf="verifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" data-tf="verify"' + (t.verify === false ? "" : " checked") + '> Verify</label>' +
-          '<span class="copy-hint" data-tf="extnote"' + (isDiscord && t.external ? "" : " hidden") + ' style="margin:0">Other server — anyone who joins can verify (no role needed)</span>' +
+          '<span class="copy-hint" data-tf="extnote"' + (isDiscord && t.external ? "" : " hidden") + ' style="margin:0">Other server — leave the role empty for join-only, or pick a role to require it</span>' +
           '<span class="tlabel-auto" data-tf="label">' + esc(autoTaskLabel(t.type || "follow", t.url || "", t.tagCount || 1, { role: t.role || "" })) + '</span>' +
           '<button class="btn btn-ghost btn-sm" type="button" data-tremove="' + i + '" aria-label="Remove task">✕</button>' +
         '</div>';
@@ -8613,9 +8704,14 @@ $$("[data-scroll]").forEach((a) => {
         const external = myGuild && String(r.guildId) !== String(myGuild);
         row.dataset.extGuild = String(r.guildId);
         row.dataset.external = external ? "1" : "";
-        if (note) note.hidden = !external;
-        if (roleEl) { roleEl.hidden = !!external; if (external) { Array.from(roleEl.options).forEach((o) => { o.selected = false; }); } }
-        if (vwrap) { vwrap.hidden = !!external; }
+        if (note) {
+          note.hidden = !external;
+          note.textContent = external
+            ? "Other server — leave the role empty for join-only, or pick a role to require it"
+            : "";
+        }
+        if (roleEl) roleEl.hidden = false;
+        if (vwrap) vwrap.hidden = false;
       }).catch(function () {});
     }
     wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
@@ -8642,10 +8738,9 @@ $$("[data-scroll]").forEach((a) => {
       const t = { id: prev.id || ("task-" + (i + 1)), label: autoTaskLabel(type, url, tagCount, { role: role }), url: url, type: type };
       if (type === "tag") t.tagCount = tagCount;
       if (type === "discord") {
-        const ext = row.dataset.external === "1";
-        t.role = ext ? "" : role;
-        t.verify = ext ? true : verify;
-        if (ext && row.dataset.extGuild) t.guildId = row.dataset.extGuild;
+        t.role = role;                 // picked role = required; empty = join only
+        t.verify = verify;
+        if (row.dataset.extGuild) t.guildId = row.dataset.extGuild;
       }
       return t;
     });
@@ -9180,7 +9275,12 @@ $$("[data-scroll]").forEach((a) => {
       const before = BeliefDiscord.configured();
       Promise.resolve().then(function () { return BeliefDiscord.getStatus(); }).then(function () {
         if (!cp.camp || cp.slug !== slug) return;
-        if (BeliefDiscord.configured() !== before) { try { renderCampaign(); } catch (eR) {} }
+        if (BeliefDiscord.configured() !== before) {
+          // Force the task list to rebuild so the Discord task switches to the
+          // "Connect Discord" (verification) layout.
+          try { const tl = document.getElementById("cpTaskList"); if (tl) delete tl.dataset.built; } catch (eT) {}
+          try { renderCampaign(); } catch (eR) {}
+        }
       }).catch(function () {});
     })();
   }
@@ -9689,7 +9789,7 @@ $$("[data-scroll]").forEach((a) => {
           const hint = isDiscord
             ? (discordVerify
                 ? (extInvite
-                    ? "Join the Discord server using the button above, then press Connect Discord — we check that you joined the server."
+                    ? "Join the Discord server using the button above" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord — we check that you joined" + (t.role ? " and have the role" : "") + "."
                     : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
                 : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
             : t.type === "tag"
@@ -9756,11 +9856,18 @@ $$("[data-scroll]").forEach((a) => {
           b.disabled = true; b.textContent = "Connecting…";
           if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
           const taskInvite = (t && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url)) ? t.url : "";
+          DCPending.save({ slug: cp.slug, idx: i, taskId: (t && t.id) || String(i), role: (t && t.role) || "" });
           const res = await BeliefDiscord.connect((t && t.role) || "", (m) => {
             if (status) { status.className = "task-status"; status.textContent = m; }
           }, taskInvite || (t && (t.guildId || (cp.camp && cp.camp.discordGuildId))) || "");
           b.disabled = false; b.textContent = oldTxt;
           if (!res.ok) {
+            if (res.blocked && res.url) {
+              // Mobile / popup blocked: continue in this tab; the return handler brings us back here.
+              if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
+              location.href = res.url;
+              return;
+            }
             cp.taskState[i] = null;
             if (status) { status.className = "task-status err"; status.textContent = res.error || "Discord connection failed."; }
           } else if (!res.memberOk) {
@@ -9771,6 +9878,8 @@ $$("[data-scroll]").forEach((a) => {
             if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — required role missing" + (t && t.role ? " (“" + t.role + "”)" : "") + "."; }
           } else {
             cp.taskState[i] = { done: true, link: (t && t.url) || "", discordState: res.state, discordUsername: res.username, discordId: res.discordId, discordRoleOk: "true", role: (t && t.role) || "" };
+            dcVerifiedSave(cp.slug, (t && t.id) || String(i), { discordState: res.state, discordUsername: res.username, discordId: res.discordId, role: (t && t.role) || "" });
+            DCPending.clear();
             if (status) { status.className = "task-status ok"; status.textContent = "✓ Connected as @" + res.username + " — " + (t && t.role ? "role verified" : "server membership verified") + "."; }
           }
           cpPaintTaskClasses();
@@ -9778,11 +9887,43 @@ $$("[data-scroll]").forEach((a) => {
         }));
       }
     }
+    // Restore Discord tasks verified earlier (e.g. after returning from Discord in another tab).
+    let _needRebuild = false;
+    tasks.forEach((t, i) => {
+      if (t.type !== "discord") return;
+      const cur = cp.taskState[i];
+      if (cur && cur.done && !cur.discordState) return;
+      const v = (cur && cur.discordState) ? cur : dcVerifiedGet(cp.slug, t.id || String(i));
+      if (v && v.discordState) {
+        const uname = v.discordUsername || (cur && cur.discordUsername) || "";
+        if (!cur || !cur.done) cp.taskState[i] = { done: true, link: t.url || "", discordState: v.discordState, discordUsername: uname, discordId: v.discordId || "", discordRoleOk: "true", role: v.role || t.role || "" };
+        const st = list.querySelector('[data-cpstatus="' + i + '"]');
+        if (st) { st.className = "task-status ok"; st.textContent = "✓ Connected as @" + (uname || "you") + " — " + (t.role ? "role verified" : "server membership verified") + "."; }
+        else { _needRebuild = true; }
+      }
+    });
+    const _dcmsg = (function () {
+      const m = /[#&]dcmsg=([^&]+)/.exec(location.hash || "");
+      if (!m) return "";
+      try { return decodeURIComponent(m[1]); } catch (e) { return ""; }
+    })();
+    if (_dcmsg && list) {
+      const st0 = document.createElement("div");
+      st0.className = "task-status err"; st0.style.marginTop = "8px"; st0.textContent = _dcmsg;
+      list.appendChild(st0);
+      try { history.replaceState(null, "", "#c/" + encodeURIComponent(cp.slug)); } catch (e) {}
+    }
     cpPaintTaskClasses();
     const note = document.getElementById("cpTaskNote");
     if (note) note.innerHTML = "<span>Complete every task before sealing your claim. Tagged handles can only be used once per campaign.</span>";
     const prog = document.getElementById("cpTaskProgress");
     if (prog) { const d = cpTasksDone(); prog.textContent = d.done + " of " + d.total + " tasks done"; }
+    if (_needRebuild && !cp._rebuilding) {
+      cp._rebuilding = true;
+      delete list.dataset.built;
+      try { cpPaintTasks(); } finally { cp._rebuilding = false; }
+      return;
+    }
   }
   function cpPaintTaskClasses() {
     const list = document.getElementById("cpTaskList");
@@ -10693,6 +10834,9 @@ $$("[data-scroll]").forEach((a) => {
    ========================================================== */
 currentRoute = routeFromHash();
 paintRoute(currentRoute);
+if (/^#discord=/.test(location.hash || "")) {
+  handleDiscordReturnHash();
+}
 if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.replace(/^#/, "")) < 0) {
   const t = document.getElementById(location.hash.replace(/^#/, ""));
   if (t) setTimeout(() => t.scrollIntoView(), 60);
