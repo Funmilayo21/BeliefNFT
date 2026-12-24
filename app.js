@@ -7468,7 +7468,12 @@ $$("[data-scroll]").forEach((a) => {
     }
     return r || { ok: false, error: "Empty response from server." };
   }
-  try { window.__mgrApi = mgrApi; window.__mgrToken = mgrToken; } catch (e) {}
+  try {
+    window.__mgrApi = mgrApi;
+    window.__mgrToken = mgrToken;
+    window.__mgrEditingCampaignId = function () { return (mgrState.editing && mgrState.editing.id) ? String(mgrState.editing.id) : ""; };
+    window.__mgrMsg = function (id, text, kind) { try { mgrMsg(id, text, kind); } catch (e) {} };
+  } catch (e) {}
   function statusLabel(s) { s = String(s || "").toLowerCase(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Draft"; }
   function shortDate(v) {
     if (!v) return "";
@@ -7798,7 +7803,7 @@ $$("[data-scroll]").forEach((a) => {
           '<button class="btn btn-ghost btn-sm" id="cbDiscordLoadGuilds" type="button">Connect Discord</button>' +
           '<button class="btn btn-dark btn-sm" id="cbDiscordSaveBtn" type="button">Save Discord settings</button>' +
           '<button class="btn btn-ghost btn-sm" id="cbDiscordTestBtn" type="button">Send test message</button>' +
-          (isEdit ? '<button class="btn btn-ghost btn-sm" id="cbDiscordPostBtn" type="button">Post campaign now</button><label class="cb-x-opt" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-left:8px"><input type="checkbox" id="cbAlsoX" style="width:14px;height:14px;accent-color:#c8ff00"> Also post to X</label><button class="btn btn-ghost btn-sm" id="cbPostXBtn" type="button">Post to X</button><button class="btn btn-ghost btn-sm" id="cbCopyXBtn" type="button">Copy X post</button><button class="btn btn-ghost btn-sm" id="cbResetTplBtn" type="button">Auto write-up</button><button class="btn btn-ghost btn-sm" id="cbDiscordWinnersBtn" type="button">Post winners now</button>' : "") +
+          (isEdit ? '<button class="btn btn-ghost btn-sm" id="cbDiscordPostBtn" type="button">Post campaign now</button><label class="cb-x-opt" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-left:8px"><input type="checkbox" id="cbAlsoX" style="width:14px;height:14px;accent-color:#c8ff00"> Also post to X</label><button class="btn btn-ghost btn-sm" id="cbPostXBtn" type="button" title="Opens X with your post ready — press Post on X. Free, no API key.">Post to X ↗ (opens X)</button><button class="btn btn-ghost btn-sm" id="cbCopyXBtn" type="button">Copy X post</button><button class="btn btn-ghost btn-sm" id="cbResetTplBtn" type="button">Auto write-up</button><button class="btn btn-ghost btn-sm" id="cbDiscordWinnersBtn" type="button">Post winners now</button>' : "") +
         '</div>' +
         '<div class="msg" id="cbDiscordMsg" style="margin-top:8px"></div>' +
         '<div class="copy-hint" id="cbDiscordStatus" style="margin-top:6px"></div>' +
@@ -8401,12 +8406,26 @@ $$("[data-scroll]").forEach((a) => {
     });
     const postBtn = document.getElementById("cbDiscordPostBtn");
     if (postBtn) postBtn.addEventListener("click", async () => {
+      const alsoX = !!(document.getElementById("cbAlsoX") && document.getElementById("cbAlsoX").checked);
+      // Open the X composer window synchronously inside the click (free method, no API key).
+      let xWin = null;
+      if (alsoX) { try { xWin = window.open("about:blank", "_blank", "width=560,height=680"); } catch (e0) { xWin = null; } }
       postBtn.disabled = true; postBtn.textContent = "Posting…";
       try {
         const r = await mgrApi({ action: "managerDiscordPostCampaign", campaignId: mgrState.editing.id });
-        if (r && r.ok) { cbDiscordMsg(r.message || "Posted.", "ok"); if (r.campaign) Object.assign(mgrState.editing, r.campaign); cbDiscordStatusLine("Posted " + shortDate(r.campaign && r.campaign.discordAnnouncedAt)); }
-        else cbDiscordMsg((r && r.error) || "Post failed.", "err");
-      } catch (e) { cbDiscordMsg((e && e.message) || "Post failed.", "err"); }
+        if (r && r.ok) {
+          cbDiscordMsg(r.message || "Posted.", "ok");
+          if (r.campaign) Object.assign(mgrState.editing, r.campaign);
+          cbDiscordStatusLine("Posted " + shortDate(r.campaign && r.campaign.discordAnnouncedAt));
+          if (alsoX) {
+            try {
+              const pt = await mgrApi({ action: "managerCampaignPostText", campaignId: mgrState.editing.id });
+              if (pt && pt.ok && pt.text && window.__beliefOpenXComposer) window.__beliefOpenXComposer(pt.text, xWin);
+            } catch (eX) {}
+          }
+        }
+        else { if (xWin) { try { xWin.close(); } catch (e1) {} } cbDiscordMsg((r && r.error) || "Post failed.", "err"); }
+      } catch (e) { if (xWin) { try { xWin.close(); } catch (e2) {} } cbDiscordMsg((e && e.message) || "Post failed.", "err"); }
       finally { postBtn.disabled = false; postBtn.textContent = "Post campaign now"; }
     });
     const winBtn = document.getElementById("cbDiscordWinnersBtn");
@@ -11374,27 +11393,58 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   setTimeout(show, 900);
 })();
 
-/* Manager: post campaign to X */
+/* Manager: post campaign to X — FREE method (no X API key, no cost).
+   Opens X's own compose window with the write-up pre-filled; the manager
+   presses "Post" on X. The paid API route is not used. */
 (function () {
+  function xMsg(text, kind) {
+    try { if (window.__mgrMsg) window.__mgrMsg("cbDiscordMsg", text, kind || "ok"); } catch (e) {}
+  }
+  window.__beliefOpenXComposer = function (text, win) {
+    var url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(String(text || "").slice(0, 280));
+    if (win && !win.closed) { try { win.location.href = url; return true; } catch (e) {} }
+    var w = null;
+    try { w = window.open(url, "_blank", "width=560,height=680"); } catch (e1) { w = null; }
+    if (w) { try { w.opener = null; } catch (e2) {} return true; }
+    try { w = window.open(url, "_blank"); } catch (e3) { w = null; }
+    if (w) return true;
+    // Popup blocked: send this tab straight to X so posting still takes one click.
+    try { window.location.href = url; return true; } catch (e4) { return false; }
+  };
   document.addEventListener("click", async function (e) {
     var t = e.target;
     if (!t || t.id !== "cbPostXBtn") return;
     var camp = (window.__mgrEditingCampaignId && window.__mgrEditingCampaignId()) || "";
-    if (!camp) { try { mgrMsg("cbDiscordMsg", "Open a saved campaign first, then post to X.", "err"); } catch (err) {} return; }
-    t.disabled = true; t.textContent = "Posting…";
+    if (!camp) { try { xMsg("Open a saved campaign first, then post to X.", "err"); } catch (err) {} return; }
+    // Open the window synchronously inside the click so popup blockers allow it.
+    var win = null;
+    try { win = window.open("about:blank", "_blank", "width=560,height=680"); } catch (e0) { win = null; }
+    t.disabled = true; t.textContent = "Opening X…";
     try {
-      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready." }); })({ action: "managerPostCampaignToX", campaignId: camp });
-      if (r && r.ok) { try { mgrMsg("cbDiscordMsg", "Posted to X: " + (r.url || ""), "ok"); } catch (err) {} }
-      else { try { mgrMsg("cbDiscordMsg", (r && r.error) || "Couldn’t post to X.", "err"); } catch (err) {} }
-    } catch (err) { try { mgrMsg("cbDiscordMsg", (err && err.message) || "Couldn’t post to X.", "err"); } catch (e2) {} }
-    finally { t.disabled = false; t.textContent = "Post to X"; }
+      var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready." }); })({ action: "managerCampaignPostText", campaignId: camp });
+      if (r && r.ok && r.text) {
+        var opened = window.__beliefOpenXComposer(r.text, win);
+        if (opened) { try { xMsg("X compose opened with your post — press Post on X to publish (free, no API key).", "ok"); } catch (err) {} }
+        else {
+          if (win) { try { win.close(); } catch (e1) {} }
+          try { xMsg("Popup blocked — allow popups for this site, or press “Copy X post” and paste into X.", "err"); } catch (err) {}
+        }
+      } else {
+        if (win) { try { win.close(); } catch (e2) {} }
+        try { xMsg((r && r.error) || "Couldn’t build the post text.", "err"); } catch (err) {}
+      }
+    } catch (err) {
+      if (win) { try { win.close(); } catch (e3) {} }
+      try { xMsg((err && err.message) || "Couldn’t open X.", "err"); } catch (e4) {}
+    }
+    finally { t.disabled = false; t.textContent = "Post to X ↗ (opens X)"; }
   });
   // Manual posting: copy the exact write-up to the clipboard (paste into X / Discord).
   document.addEventListener("click", async function (e) {
     var t = e.target;
     if (!t || t.id !== "cbCopyXBtn") return;
     var camp = (window.__mgrEditingCampaignId && window.__mgrEditingCampaignId()) || "";
-    if (!camp) { try { mgrMsg("cbDiscordMsg", "Open a saved campaign first, then copy the post text.", "err"); } catch (err) {} return; }
+    if (!camp) { try { xMsg("Open a saved campaign first, then copy the post text.", "err"); } catch (err) {} return; }
     t.disabled = true; t.textContent = "Copying…";
     try {
       var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false, error: "Manager session not ready." }); })({ action: "managerCampaignPostText", campaignId: camp });
@@ -11404,9 +11454,9 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
           var ta = document.createElement("textarea"); ta.value = r.text; ta.style.position = "fixed"; ta.style.opacity = "0";
           document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) {} ta.remove();
         }
-        try { mgrMsg("cbDiscordMsg", "Post text copied — paste it into X or Discord.", "ok"); } catch (err) {}
-      } else { try { mgrMsg("cbDiscordMsg", (r && r.error) || "Couldn’t build the post text.", "err"); } catch (err) {} }
-    } catch (err) { try { mgrMsg("cbDiscordMsg", (err && err.message) || "Couldn’t build the post text.", "err"); } catch (e3) {} }
+        try { xMsg("Post text copied — paste it into X or Discord.", "ok"); } catch (err) {}
+      } else { try { xMsg((r && r.error) || "Couldn’t build the post text.", "err"); } catch (err) {} }
+    } catch (err) { try { xMsg((err && err.message) || "Couldn’t build the post text.", "err"); } catch (e3) {} }
     finally { t.disabled = false; t.textContent = "Copy X post"; }
   });
   document.addEventListener("click", async function (e) {
@@ -11419,7 +11469,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     t.disabled = true; t.textContent = "Loading…";
     try {
       var r = await (window.__mgrApi || function () { return Promise.resolve({ ok: false }); })({ action: "managerCampaignPostText", campaignId: camp });
-      if (r && r.ok && r.defaultText && ta) { ta.value = r.defaultText; ta.rows = 8; try { mgrMsg("cbDiscordMsg", "Automatic write-up loaded — edit it if you want, then Save campaign.", "ok"); } catch (err) {} }
+      if (r && r.ok && r.defaultText && ta) { ta.value = r.defaultText; ta.rows = 8; try { xMsg("Automatic write-up loaded — edit it if you want, then Save campaign.", "ok"); } catch (err) {} }
     } catch (err) {}
     finally { t.disabled = false; t.textContent = "Auto write-up"; }
   });
