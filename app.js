@@ -1404,6 +1404,21 @@ const DCResume = {
   read(slug) { try { const o = JSON.parse(localStorage.getItem(this.key(slug)) || "null"); if (!o || Date.now() - (o.at || 0) > 30 * 60000) return null; return o; } catch (e) { return null; } },
   clear(slug) { try { localStorage.removeItem(this.key(slug)); } catch (e) {} }
 };
+/* One claim per device: remembers which wallet was used to submit for a
+   campaign or project on this browser, and blocks a second submission with a
+   different wallet. */
+const DeviceLock = {
+  K: "belief_v2_device_claims",
+  all() { try { const v = JSON.parse(localStorage.getItem(this.K) || "{}"); return (v && typeof v === "object") ? v : {}; } catch (e) { return {}; } },
+  get(scope) { const a = this.all(); return a[scope] || null; },
+  set(scope, wallet) { try { const a = this.all(); a[scope] = { wallet: String(wallet || ""), at: Date.now() }; localStorage.setItem(this.K, JSON.stringify(a)); } catch (e) {} },
+  check(scope, wallet) {
+    const rec = this.get(scope);
+    if (!rec || !rec.wallet) return null;
+    if (String(rec.wallet).toLowerCase() === String(wallet || "").toLowerCase()) return null;
+    return "You have already submitted a claim with another wallet on this device. Only one claim is allowed per device.";
+  }
+};
 function dcVerifiedRead(slug) {
   try { const o = JSON.parse(localStorage.getItem("belief_dc_verified_" + String(slug || "").toLowerCase()) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; }
 }
@@ -3602,13 +3617,13 @@ window.addEventListener("pageshow", () => taskCountdownRun());
 
   function finishSuccess() {
     submitting = false;
+    try { if (verified) DeviceLock.set("p:" + (verified.project || ""), verified.wallet); } catch (e) {}
     C.taskStep.hidden = true;
     C.handleStep.hidden = true;
     C.verifyResult.hidden = true;
     C.blockedBox.hidden = true;
     C.successBox.hidden = false;
     try { DCResume.clear("__claim_page"); } catch (e) {}
-    claimResetAfterSubmit();
     if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Submitted!", message: "Your claim is submitted and pending approval. You will be approved shortly — check back with this wallet.", sound: "claim" });
     C.progressHead.textContent = "Sealed";
     C.rcProject.textContent = verified.projectName || verified.project;
@@ -3625,6 +3640,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       note.innerHTML = "Your spot is reserved as <b>" + tierShort + "</b> and is <b>pending approval</b>. You’ll be approved shortly — come back and verify this wallet again to see your approval status.";
     }
     $("#successX").href = "https://x.com/" + CONFIG.handle.replace(/^@+/, "");
+    claimResetAfterSubmit();
     C.successBox.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
     refreshCounts();
   }
@@ -3643,6 +3659,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     C.handleInput.classList.remove("bad");
     setMsg(C.handleMsg, "");
     setMsg(C.formMsg, "");
+    const _dlp = DeviceLock.check("p:" + (verified.project || (selectedProject && selectedProject.id) || ""), verified.wallet);
+    if (_dlp) {
+      setMsg(C.formMsg, _dlp);
+      if (window.BeliefPopup) BeliefPopup.show({ type: "error", title: "Already submitted", message: _dlp, sound: "error" });
+      return;
+    }
 
     submitting = true;
     refreshSubmit();
@@ -10498,6 +10520,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     if (handleEl) handleEl.classList.remove("bad");
     cpMsg("cpHandleMsg", "");
     cpMsg("cpFormMsg", "");
+    const _dlc = DeviceLock.check("c:" + cp.camp.slug, cp.verified.wallet);
+    if (_dlc) {
+      cpMsg("cpFormMsg", _dlc);
+      if (window.BeliefPopup) BeliefPopup.show({ type: "error", title: "Already submitted", message: _dlc, sound: "error" });
+      return;
+    }
     cp.submitting = true;
     cpRefreshSubmit();
     const payloadTasks = [];
@@ -10561,6 +10589,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       setTxt("cpRcHandle", normHandle(own.raw));
       setTxt("cpRcStatus", "Pending approval");
       try { DCResume.clear(cp.slug); } catch (e) {}
+      DeviceLock.set("c:" + cp.camp.slug, cp.verified.wallet);
       cpResetAfterSubmit();
       if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Submitted!", message: "Your claim for " + cp.camp.name + " is pending approval by the campaign manager.", sound: "claim" });
       if (window.BeliefSound) BeliefSound.play("claim");
