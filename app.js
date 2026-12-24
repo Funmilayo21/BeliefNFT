@@ -2349,7 +2349,20 @@ const _taskScopes = {};
 let _taskTimer = null;
 function _taskPendingAll() { try { const v = JSON.parse(localStorage.getItem(K_TASK_PENDING) || "{}"); return (v && typeof v === "object") ? v : {}; } catch (e) { return {}; } }
 function _taskPendingSave(all) { try { localStorage.setItem(K_TASK_PENDING, JSON.stringify(all)); } catch (e) {} }
-function taskPendingSet(scope, i, url) { const all = _taskPendingAll(); all[scope + ":" + i] = { at: Date.now(), url: url || "" }; _taskPendingSave(all); }
+function taskPendingSet(scope, i, url) {
+  // Re-clicking the link does NOT restart the countdown: keep the first start time.
+  const all = _taskPendingAll();
+  const k = scope + ":" + i;
+  if (all[k] && typeof all[k].at === "number") return all[k];
+  all[k] = { at: Date.now(), url: url || "" };
+  _taskPendingSave(all);
+  return all[k];
+}
+const K_TASK_DONE = "belief_v2_task_done";
+function _taskDoneAll() { try { const v = JSON.parse(localStorage.getItem(K_TASK_DONE) || "{}"); return (v && typeof v === "object") ? v : {}; } catch (e) { return {}; } }
+function _taskDoneSave(all) { try { localStorage.setItem(K_TASK_DONE, JSON.stringify(all)); } catch (e) {} }
+function taskDoneGet(scope, id) { const all = _taskDoneAll(); return all[scope + ":" + id] || null; }
+function taskDoneSet(scope, id, url) { const all = _taskDoneAll(); all[scope + ":" + id] = { at: Date.now(), url: url || "" }; _taskDoneSave(all); }
 function taskPendingScope(scope) { const all = _taskPendingAll(); const out = []; Object.keys(all).forEach((k) => { if (k.indexOf(scope + ":") === 0) out.push({ key: k, i: k.slice(scope.length + 1), rec: all[k] }); }); return out; }
 function taskScopeRegister(scope, handlers) {
   // Only one campaign scope is active at a time.
@@ -3029,10 +3042,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         const i = a.dataset.tlinkdone;
         const task = tasks[i];
         if (!task) return;
-        taskState[i] = null;
-        taskPendingSet(_taskScope, i, task.url || "");
+        // Already completed: opening the link again changes nothing.
+        if (taskState[i] && taskState[i].done) return;
+        const rec = taskPendingSet(_taskScope, i, task.url || "");
+        const left = TASK_WAIT_MS - (Date.now() - (rec.at || Date.now()));
         const st = $('[data-tstatus="' + i + '"]', C.taskList);
-        if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 15s…"; }
+        if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in " + Math.max(1, Math.ceil(left / 1000)) + "s…"; }
         paintTasks();
         refreshSubmit();
         taskCountdownRun();
@@ -3118,6 +3133,17 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         refreshSubmit();
       });
     });
+    // Restore simple tasks completed earlier (survives a page refresh).
+    tasks.forEach((t, i) => {
+      const simple = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
+      if (!simple || !t.url) return;
+      if (taskState[i] && taskState[i].done) return;
+      const d = taskDoneGet(_taskScope, t.id || String(i));
+      if (!d) return;
+      taskState[i] = { done: true, link: d.url || t.url || "" };
+      const st = $('[data-tstatus="' + i + '"]', C.taskList);
+      if (st) { st.className = "task-status ok"; st.textContent = "✓ Task completed."; }
+    });
     taskScopeRegister(_taskScope, {
       onTick: (i, rec, left) => {
         if (taskState[i] && taskState[i].done) return;
@@ -3128,6 +3154,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         const t = getProjectTasks(selectedProject)[i];
         if (!t) return;
         taskState[i] = { done: true, link: rec.url || t.url || "" };
+        taskDoneSet(_taskScope, t.id || String(i), rec.url || t.url || "");
         const st = $('[data-tstatus="' + i + '"]', C.taskList);
         if (st) { st.className = "task-status ok"; st.textContent = "✓ Task completed."; }
         paintTasks();
@@ -9985,10 +10012,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           const i = Number(a.dataset.cplinkdone);
           const t = tasks[i];
           if (!t) return;
-          cp.taskState[i] = null;
-          taskPendingSet("c:" + cp.slug, i, t.url || "");
+          // Already completed: opening the link again changes nothing.
+          if (cp.taskState[i] && cp.taskState[i].done) return;
+          const rec = taskPendingSet("c:" + cp.slug, i, t.url || "");
+          const left = TASK_WAIT_MS - (Date.now() - (rec.at || Date.now()));
           const st = list.querySelector('[data-cpstatus="' + i + '"]');
-          if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 15s…"; }
+          if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in " + Math.max(1, Math.ceil(left / 1000)) + "s…"; }
           cpPaintTaskClasses();
           cpRefreshSubmit();
           taskCountdownRun();
@@ -10032,6 +10061,17 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         }));
       }
     }
+    // Restore simple tasks completed earlier (survives a page refresh).
+    tasks.forEach((t, i) => {
+      const simple = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
+      if (!simple || !t.url) return;
+      if (cp.taskState[i] && cp.taskState[i].done) return;
+      const d = taskDoneGet("c:" + cp.slug, t.id || String(i));
+      if (!d) return;
+      cp.taskState[i] = { done: true, link: d.url || t.url || "" };
+      const st = list.querySelector('[data-cpstatus="' + i + '"]');
+      if (st) { st.className = "task-status ok"; st.textContent = "✓ Task completed."; }
+    });
     taskScopeRegister("c:" + cp.slug, {
       onTick: (i, rec, left) => {
         if (cp.taskState[i] && cp.taskState[i].done) return;
@@ -10042,6 +10082,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         const t = cpTasks()[i];
         if (!t) return;
         cp.taskState[i] = { done: true, link: rec.url || t.url || "" };
+        taskDoneSet("c:" + cp.slug, t.id || String(i), rec.url || t.url || "");
         const st = list.querySelector('[data-cpstatus="' + i + '"]');
         if (st) { st.className = "task-status ok"; st.textContent = "✓ Task completed."; }
         cpPaintTaskClasses();
