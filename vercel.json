@@ -173,6 +173,38 @@
     {
       "source": "/c/:slug",
       "destination": "/api/campaign?slug=:slug"
+    },
+    {
+      "source": "/swap",
+      "destination": "/api/page?p=swap"
+    },
+    {
+      "source": "/stake",
+      "destination": "/api/page?p=stake"
+    },
+    {
+      "source": "/claim",
+      "destination": "/api/page?p=claim"
+    },
+    {
+      "source": "/flip",
+      "destination": "/api/page?p=flip"
+    },
+    {
+      "source": "/campaigns",
+      "destination": "/api/page?p=campaigns"
+    },
+    {
+      "source": "/announcements",
+      "destination": "/api/page?p=announcements"
+    },
+    {
+      "source": "/roadmap",
+      "destination": "/api/page?p=roadmap"
+    },
+    {
+      "source": "/activity",
+      "destination": "/api/page?p=activity"
     }
   ]
 }
