@@ -1395,6 +1395,15 @@ const DCPending = {
   read() { try { const o = JSON.parse(localStorage.getItem("belief_dc_pending") || "null"); if (!o || Date.now() - (o.at || 0) > 20 * 60000) return null; return o; } catch (e) { return null; } },
   clear() { try { localStorage.removeItem("belief_dc_pending"); } catch (e) {} }
 };
+/* Remembers where the user was (verified wallet, ticked tasks, handle) while
+   they are away authorizing Discord, so the return lands back on the same
+   campaign/claim page with the task already verified instead of starting over. */
+const DCResume = {
+  key(slug) { return "belief_dc_resume_" + String(slug || "").toLowerCase(); },
+  save(slug, data) { try { if (!slug) return; localStorage.setItem(this.key(slug), JSON.stringify(Object.assign({ at: Date.now() }, data || {}))); } catch (e) {} },
+  read(slug) { try { const o = JSON.parse(localStorage.getItem(this.key(slug)) || "null"); if (!o || Date.now() - (o.at || 0) > 30 * 60000) return null; return o; } catch (e) { return null; } },
+  clear(slug) { try { localStorage.removeItem(this.key(slug)); } catch (e) {} }
+};
 function dcVerifiedRead(slug) {
   try { const o = JSON.parse(localStorage.getItem("belief_dc_verified_" + String(slug || "").toLowerCase()) || "{}"); return (o && typeof o === "object") ? o : {}; } catch (e) { return {}; }
 }
@@ -1411,25 +1420,36 @@ function dcVerifiedGet(slug, key) {
   if (!v || Date.now() - (v.at || 0) > 25 * 60000) return null;
   return v;
 }
-/* Return from Discord OAuth: /#discord=ok&dstate=… (or #discord=error) */
+/* Return from Discord OAuth: /#discord=ok&dstate=… or /?discord=ok&dstate=… (or discord=error) */
 async function handleDiscordReturnHash() {
   const h = String(location.hash || "");
-  if (h.indexOf("#discord=") !== 0) return false;
+  const s = String(location.search || "");
   const q = {};
-  h.replace(/^#/, "").split("&").forEach((kv) => { const i = kv.indexOf("="); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+  let has = false;
+  if (h.indexOf("#discord=") === 0) {
+    has = true;
+    h.replace(/^#/, "").split("&").forEach((kv) => { const i = kv.indexOf("="); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+  } else if (/[?&]discord=/.test(s)) {
+    has = true;
+    new URLSearchParams(s).forEach((v, k) => { q[k] = v; });
+  }
+  if (!has) return false;
   const okFlag = q.discord === "ok" || q.ok === "ok";
   const pend = DCPending.read();
-  if (!pend || !pend.slug) { try { history.replaceState(null, "", "/campaigns"); } catch (e) {} return true; }
+  if (!pend || !pend.slug) {
+    try { history.replaceState(null, "", "/campaigns"); } catch (e) {}
+    try { if (typeof onRouteChange === "function") onRouteChange(); } catch (e) {}
+    return true;
+  }
   const isClaim = String(pend.slug).indexOf("__claim") === 0;
-  const goCamp = (extraHash) => {
+  const goCamp = (extraQuery) => {
     if (isClaim) {
       try { history.replaceState(null, "", "/claim"); } catch (e) {}
       try { if (typeof onRouteChange === "function") onRouteChange(); } catch (e) {}
-      try { if (window.__claimOnShow) window.__claimOnShow(); } catch (e) {}
       return;
     }
-    try { history.replaceState(null, "", "/c/" + encodeURIComponent(pend.slug) + (extraHash || "")); } catch (e) {}
-    try { if (window.__campaignOnShow) window.__campaignOnShow(pend.slug); } catch (e) {}
+    try { history.replaceState(null, "", "/c/" + encodeURIComponent(pend.slug) + (extraQuery || "")); } catch (e) {}
+    // onRouteChange paints the campaign view and opens the campaign once.
     try { if (typeof onRouteChange === "function") onRouteChange(); } catch (e) {}
   };
   if (okFlag && q.dstate) {
@@ -1442,16 +1462,16 @@ async function handleDiscordReturnHash() {
         return true;
       }
       DCPending.clear();
-      goCamp("#dcmsg=" + encodeURIComponent(c && c.error ? c.error : "Discord verification failed — please press Connect Discord again."));
+      goCamp("?dcmsg=" + encodeURIComponent(c && c.error ? c.error : "Discord verification failed — please press Connect Discord again."));
       return true;
     } catch (e) {
       DCPending.clear();
-      goCamp("#dcmsg=" + encodeURIComponent("Couldn’t confirm Discord verification — press Connect Discord again."));
+      goCamp("?dcmsg=" + encodeURIComponent("Couldn’t confirm Discord verification — press Connect Discord again."));
       return true;
     }
   }
   DCPending.clear();
-  goCamp("#dcmsg=" + encodeURIComponent("Discord connection was cancelled. Press Connect Discord to try again."));
+  goCamp("?dcmsg=" + encodeURIComponent("Discord connection was cancelled. Press Connect Discord to try again."));
   return true;
 }
 var _tierPickCb = null;
@@ -2018,7 +2038,7 @@ function normalizeUrl(route, slug) {
     const want = pathForRoute(route, slug || campaignSlugFromHash());
     const search = location.search || "";
     const cur = location.pathname + search + location.hash;
-    const keepQuery = (route === "manager" || route === "announcements" || route === "claim");
+    const keepQuery = (route === "manager" || route === "announcements" || route === "claim" || route === "campaign");
     const target = want + (keepQuery ? search : "");
     if (route === "home") {
       // keep an in-page anchor (#gallery, #how ...) on the home page
@@ -3175,6 +3195,13 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         const taskInvite = (task.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(task.url)) ? task.url : "";
         const _claimSlug = (typeof selectedProject !== "undefined" && selectedProject && selectedProject.id) ? ("__claim_" + selectedProject.id) : "__claim__";
         DCPending.save({ slug: _claimSlug, idx: i, taskId: task.id || String(i), role: task.role || "" });
+        DCResume.save("__claim_page", {
+          projectId: (selectedProject && selectedProject.id) || "",
+          verified: verified,
+          taskState: taskState,
+          wallet: C.wallet.value,
+          handle: C.handleInput.value
+        });
         const res = await BeliefDiscord.connect(task.role || "", (m) => {
           if (status) { status.className = "task-status"; status.textContent = m; }
         }, taskInvite || task.guildId || "");
@@ -3551,6 +3578,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     C.verifyResult.hidden = true;
     C.blockedBox.hidden = true;
     C.successBox.hidden = false;
+    try { DCResume.clear("__claim_page"); } catch (e) {}
     if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Claim submitted!", message: "Your claim is submitted and pending approval. You will be approved shortly — check back with this wallet.", sound: "claim" });
     C.progressHead.textContent = "Sealed";
     C.rcProject.textContent = verified.projectName || verified.project;
@@ -3913,8 +3941,45 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const fresh = projects.find((p) => p.id === selectedProject.id);
       if (fresh && projectStatus(fresh) === "live") { selectProject(fresh); }
       else backToProjects();
+    } else {
+      try { await claimRestoreResume(); } catch (e) {}
     }
   };
+
+  /* Back from Discord on the claim page: reselect the project, restore the
+     verified wallet and ticked tasks so the Discord task shows as done. */
+  async function claimRestoreResume() {
+    const r = DCResume.read("__claim_page");
+    if (!r || !r.projectId) return;
+    const p = projects.find((x) => x.id === r.projectId && projectStatus(x) === "live");
+    if (!p) return;
+    if (selectedProject && selectedProject.id === p.id && verified) return;
+    selectedProject = p;
+    selectProject(p);
+    if (!r.verified) return;
+    verified = r.verified;
+    if (r.wallet) C.wallet.value = r.wallet;
+    C.verifyResult.hidden = false;
+    C.nftCount.textContent = verified.count;
+    C.tierBadge.textContent = tierLabel(verified.tier);
+    C.tierBadge.className = "tier-badge " + verified.tier;
+    C.verifiedAddr.textContent = (verified.chain === "solana" ? "Solana · " : "EVM · ") + verified.wallet;
+    C.verifyCopy.innerHTML = "Verified on-chain. You qualify for a <b>" + (verified.tier === "gtd" ? "guaranteed (GTD)" : verified.tier === "fcfs" ? "first-come (FCFS)" : "Spot") + "</b> spot for <b>" + esc(p.name) + "</b>. Eligible BELIEF: <b>" + verified.count + "</b>.";
+    if (r.handle) C.handleInput.value = r.handle;
+    try { await BeliefDiscord.getStatus(); } catch (e) {}
+    renderTasks();
+    if (r.taskState && typeof r.taskState === "object") {
+      Object.keys(r.taskState).forEach((k) => {
+        const st = r.taskState[k];
+        if (st && st.done && !(taskState[k] && taskState[k].done)) taskState[k] = st;
+      });
+    }
+    C.taskStep.hidden = false;
+    C.handleStep.hidden = false;
+    C.progressHead.textContent = getProjectTasks(p).length ? "Step 3 of 4" : "Step 4 of 4";
+    paintTasks();
+    refreshSubmit();
+  }
 
   (async function init() {
     settings = await loadSettings();
@@ -9444,6 +9509,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   }
 
   async function campaignOnShow(slug) {
+    if (cp.slug !== (slug || "")) cp.dcmsg = "";
     cp.slug = slug || "";
     cp.camp = null;
     cp.verified = null;
@@ -9695,6 +9761,44 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (ts0) ts0.hidden = false;
       if (hs0) hs0.hidden = false;
     }
+    cpRefreshSubmit();
+    cpRestoreResume();
+  }
+
+  /* Back from Discord: put the user back where they were (verified wallet,
+     ticked tasks, handle) instead of asking them to start again. */
+  function cpRestoreResume() {
+    if (!cp.slug || !cp.camp) return;
+    const r = DCResume.read(cp.slug);
+    if (!r) return;
+    const noReq = !(Number(cp.camp.reqMin) > 0 || Number(cp.camp.reqPoints) > 0);
+    const ver = cp.verified || r.verified;
+    if (ver) {
+      cp.verified = ver;
+      const wEl = document.getElementById("cpWallet");
+      if (wEl && r.wallet && !wEl.value) wEl.value = r.wallet;
+      const tier = ver.tier;
+      const vbox = document.getElementById("cpVerifyResult");
+      if (vbox && !noReq && tier !== "spot") {
+        vbox.hidden = false;
+        const cnt = document.getElementById("cpCount"); if (cnt) cnt.textContent = String(ver.count);
+        const cntLabel = document.getElementById("cpCountLabel"); if (cntLabel) cntLabel.textContent = "NFT" + (ver.count === 1 ? "" : "s") + " held";
+        const badge = document.getElementById("cpTierBadge"); if (badge) { badge.textContent = cpTierLabel(tier); badge.className = "tier-badge " + tier; }
+        const addr = document.getElementById("cpVerifiedAddr"); if (addr) addr.textContent = (ver.chain === "solana" ? "Solana · " : "EVM · ") + ver.wallet;
+        const copy = document.getElementById("cpVerifyCopy"); if (copy) copy.innerHTML = "Verified on-chain. You qualify for a <b>" + (tier === "gtd" ? "guaranteed (GTD)" : "first-come (FCFS)") + "</b> spot for <b>" + esc(cp.camp.name) + "</b>.";
+      }
+      const ts = document.getElementById("cpTaskStep"); if (ts) ts.hidden = false;
+      const hs = document.getElementById("cpHandleStep"); if (hs) hs.hidden = false;
+    }
+    if (r.taskState && typeof r.taskState === "object") {
+      Object.keys(r.taskState).forEach((k) => {
+        const st = r.taskState[k];
+        if (st && st.done && !(cp.taskState[k] && cp.taskState[k].done)) cp.taskState[k] = st;
+      });
+    }
+    const hEl = document.getElementById("cpHandleInput");
+    if (hEl && r.handle && !hEl.value) hEl.value = r.handle;
+    cpPaintTasks();
     cpRefreshSubmit();
   }
 
@@ -10097,7 +10201,14 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           b.disabled = true; b.textContent = "Connecting…";
           if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
           const taskInvite = (t && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url)) ? t.url : "";
+          cp.dcmsg = "";
           DCPending.save({ slug: cp.slug, idx: i, taskId: (t && t.id) || String(i), role: (t && t.role) || "" });
+          DCResume.save(cp.slug, {
+            verified: cp.verified,
+            taskState: cp.taskState,
+            wallet: ((document.getElementById("cpWallet") || {}).value || ""),
+            handle: ((document.getElementById("cpHandleInput") || {}).value || "")
+          });
           const res = await BeliefDiscord.connect((t && t.role) || "", (m) => {
             if (status) { status.className = "task-status"; status.textContent = m; }
           }, taskInvite || (t && (t.guildId || (cp.camp && cp.camp.discordGuildId))) || "");
@@ -10173,14 +10284,18 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     });
     const _dcmsg = (function () {
       const m = /[#?&]dcmsg=([^&]+)/.exec((location.hash || "") + (location.search || ""));
-      if (!m) return "";
-      try { return decodeURIComponent(m[1]); } catch (e) { return ""; }
+      if (m) {
+        try { cp.dcmsg = decodeURIComponent(m[1]); } catch (e) { cp.dcmsg = m[1]; }
+        try { history.replaceState(null, "", "/c/" + encodeURIComponent(cp.slug)); } catch (e) {}
+      }
+      return cp.dcmsg || "";
     })();
     if (_dcmsg && list) {
+      list.querySelectorAll("[data-dcmsg]").forEach((el) => { try { el.remove(); } catch (e) {} });
       const st0 = document.createElement("div");
+      st0.setAttribute("data-dcmsg", "1");
       st0.className = "task-status err"; st0.style.marginTop = "8px"; st0.textContent = _dcmsg;
       list.appendChild(st0);
-      try { history.replaceState(null, "", "/c/" + encodeURIComponent(cp.slug)); } catch (e) {}
     }
     cpPaintTaskClasses();
     const note = document.getElementById("cpTaskNote");
@@ -10401,6 +10516,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       setTxt("cpRcTier", cp.verified.tier === "spot" ? "Raffle entry — winners picked by manager" : cpTierLabel(cp.verified.tier));
       setTxt("cpRcHandle", normHandle(own.raw));
       setTxt("cpRcStatus", "Pending approval");
+      try { DCResume.clear(cp.slug); } catch (e) {}
       if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Claim submitted!", message: "Your claim for " + cp.camp.name + " is pending approval by the campaign manager.", sound: "claim" });
       if (window.BeliefSound) BeliefSound.play("claim");
       if (success) success.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
@@ -11114,7 +11230,7 @@ currentRoute = routeFromHash();
 if (currentRoute === "campaign") normalizeUrl("campaign", campaignSlugFromHash());
 else if (_legacyHashTarget() || currentRoute !== "home") normalizeUrl(currentRoute);
 paintRoute(currentRoute);
-if (/^#discord=/.test(location.hash || "")) {
+if (/^#discord=/.test(location.hash || "") || /[?&]discord=/.test(location.search || "")) {
   handleDiscordReturnHash();
 }
 if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.replace(/^#/, "")) < 0) {
