@@ -148,6 +148,10 @@
 .camp-card.soon{opacity:.96}
 .chip-tag.soon{color:var(--gold);border-color:rgba(169,136,78,.45);background:rgba(169,136,78,.08)}
 </style>
+<style>
+/* Connect-wallet buttons removed from the claim + campaign pages (paste wallet and verify instead) */
+#connectBtn, #cpConnectBtn{display:none !important}
+</style>
 </head>
 <body id="top">
 
@@ -428,7 +432,7 @@
         <span class="step-label">Step 02 — Verify your wallet</span>
         <div class="picked-project" id="pickedProject" hidden></div>
         <h3>Which wallet holds your BELIEF?</h3>
-        <p class="sub" id="walletSub">Paste the address or connect it. We call <span class="mono">balanceOf</span> on the BELIEF contract. Nothing is signed and no gas is spent.</p>
+        <p class="sub" id="walletSub">Paste your wallet address. We call <span class="mono">balanceOf</span> on the BELIEF contract. Nothing is signed and no gas is spent.</p>
         <div class="row chain-toggle" id="chainToggle" role="group" aria-label="Wallet network" style="margin-top:4px">
           <button class="btn btn-dark btn-sm on" id="chainEvmBtn" type="button" data-chain="evm">EVM wallet</button>
           <button class="btn btn-ghost btn-sm" id="chainSolBtn" type="button" data-chain="solana">Solana wallet</button>
@@ -1689,7 +1693,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261224-96"></script>
+<script src="app.js?v=20261224-97"></script>
 <script src="sw-init.js?v=20261223-71"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">

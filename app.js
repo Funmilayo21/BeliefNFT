@@ -3092,7 +3092,7 @@ $$("[data-scroll]").forEach((a) => {
     if (C.wallet) { C.wallet.placeholder = claimChain === "solana" ? "Solana address (e.g. 7xKX…) — EVM 0x… also works" : "0x… or Solana address"; C.wallet.classList.remove("bad", "good"); }
     if (C.walletSub) C.walletSub.innerHTML = claimChain === "solana"
       ? "Paste your Solana wallet address. We read your NFT token accounts from the public Solana RPC. Nothing is signed and no gas is spent."
-      : "Paste the address or connect it. We call <span class=\"mono\">balanceOf</span> on the BELIEF contract. Nothing is signed and no gas is spent.";
+      : "Paste your wallet address. We call <span class=\"mono\">balanceOf</span> on the BELIEF contract. Nothing is signed and no gas is spent.";
     if (C.walletHint) C.walletHint.textContent = claimChain === "solana"
       ? "Solana address (base58). We never ask for a seed phrase or a signature."
       : "Standard 0x address on Robinhood Chain. We never ask for a seed phrase or a signature.";
@@ -9419,7 +9419,7 @@ $$("[data-scroll]").forEach((a) => {
         '<div class="step-block" id="cpStepWallet">' +
           '<span class="step-label">' + (noReq ? "Step 01 — Your wallet" : "Step 01 — Verify your wallet") + '</span>' +
           '<h3>' + (noReq ? "Which wallet is claiming?" : "Which wallet holds the requirement?") + '</h3>' +
-          '<p class="sub">' + (noReq ? "Paste the address or connect it. This campaign has no holding requirement — just complete the tasks below." : "Paste the address or connect it. We read the chain directly (read-only) — nothing is signed and no gas is spent.") + '</p>' +
+          '<p class="sub">' + (noReq ? "Paste your wallet address. This campaign has no holding requirement — just complete the tasks below." : "Paste your wallet address. We read the chain directly (read-only) — nothing is signed and no gas is spent.") + '</p>' +
           (chainMode === "both" ? '<div class="row" id="cpChainToggle" role="group" aria-label="Wallet network" style="margin-top:4px"><button class="btn btn-dark btn-sm on" id="cpChainEvmBtn" type="button">EVM wallet</button><button class="btn btn-ghost btn-sm" id="cpChainSolBtn" type="button">Solana wallet</button></div>' : '') +
           '<div class="verify-row">' +
             '<input class="input mono" id="cpWallet" type="text" placeholder="' + (cp.chain === "solana" ? "Solana address (e.g. 7xKX…) — EVM 0x… also works" : "0x… or Solana address") + '" autocomplete="off" spellcheck="false" aria-label="Wallet address">' +
