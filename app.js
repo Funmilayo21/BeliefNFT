@@ -2042,8 +2042,21 @@ function updateNavStyle() {
   nav.classList.toggle("scrolled", !over);
 }
 
+function syncPathForRoute() {
+  try {
+    var known = ["claim", "stake", "flip", "swap", "campaigns", "announcements", "roadmap", "activity"];
+    var h = String(location.hash || "");
+    if (h.indexOf("#c/") === 0 || h.indexOf("#campaign") === 0) return; // campaign links keep #c/slug
+    var want = known.indexOf(currentRoute) >= 0 ? "/" + currentRoute : "/";
+    if (location.pathname !== want || location.hash) history.replaceState(null, "", want + (location.search || ""));
+  } catch (e) {}
+}
 function onRouteChange() {
-  const raw = (location.hash || "#home").replace(/^#/, "");
+  let raw = (location.hash || "#home").replace(/^#/, "");
+  if (!raw) {
+    var __pth = String(location.pathname || "/").replace(/^\/+|\/+$/g, "").toLowerCase();
+    if (["claim", "stake", "flip", "swap", "campaigns", "announcements", "roadmap", "activity"].indexOf(__pth) >= 0) raw = __pth;
+  }
   const route = routeFromHash();
   const changed = route !== currentRoute;
   currentRoute = route;
@@ -10896,6 +10909,7 @@ $$("[data-scroll]").forEach((a) => {
 })();
 currentRoute = routeFromHash();
 paintRoute(currentRoute);
+  syncPathForRoute();
 if (/^#discord=/.test(location.hash || "")) {
   handleDiscordReturnHash();
 }
