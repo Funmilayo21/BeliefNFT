@@ -3571,6 +3571,35 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     C.taskStep.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   }
 
+  /* After a claim is submitted: clear the wallet, handle, ticked tasks and
+     saved progress so the next wallet on this browser starts from scratch. */
+  function claimResetAfterSubmit() {
+    const pid = (selectedProject && selectedProject.id) || "";
+    const scope = "__claim_" + pid;
+    try {
+      const all = _taskDoneAll();
+      Object.keys(all).forEach((k) => { if (k.indexOf(scope + ":") === 0) delete all[k]; });
+      _taskDoneSave(all);
+    } catch (e) {}
+    try {
+      const all = _taskPendingAll();
+      Object.keys(all).forEach((k) => { if (k.indexOf(scope + ":") === 0) delete all[k]; });
+      _taskPendingSave(all);
+    } catch (e) {}
+    try { localStorage.removeItem("belief_dc_verified_" + String(scope).toLowerCase()); } catch (e) {}
+    try { DCResume.clear("__claim_page"); } catch (e) {}
+    verified = null;
+    taskState = {};
+    if (C.wallet) { C.wallet.value = ""; C.wallet.classList.remove("bad", "good"); }
+    if (C.handleInput) { C.handleInput.value = ""; C.handleInput.classList.remove("bad"); }
+    C.taskStep.hidden = true;
+    C.handleStep.hidden = true;
+    C.verifyResult.hidden = true;
+    if (C.stepWallet) C.stepWallet.hidden = false;
+    if (C.progressHead) C.progressHead.textContent = "Step 2 of 4";
+    try { paintTasks(); refreshSubmit(); } catch (e) {}
+  }
+
   function finishSuccess() {
     submitting = false;
     C.taskStep.hidden = true;
@@ -3579,7 +3608,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     C.blockedBox.hidden = true;
     C.successBox.hidden = false;
     try { DCResume.clear("__claim_page"); } catch (e) {}
-    if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Claim submitted!", message: "Your claim is submitted and pending approval. You will be approved shortly — check back with this wallet.", sound: "claim" });
+    claimResetAfterSubmit();
+    if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Submitted!", message: "Your claim is submitted and pending approval. You will be approved shortly — check back with this wallet.", sound: "claim" });
     C.progressHead.textContent = "Sealed";
     C.rcProject.textContent = verified.projectName || verified.project;
     $("#rcWallet").textContent = shortAddr(verified.wallet);
@@ -3886,6 +3916,13 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   }
   window.__claimStatusCheck = mcCheck;
 
+  const _claimAgain = document.getElementById("claimAgainBtn");
+  if (_claimAgain) _claimAgain.addEventListener("click", () => {
+    C.successBox.hidden = true;
+    if (C.stepWallet) C.stepWallet.hidden = false;
+    if (C.progressHead) C.progressHead.textContent = "Step 2 of 4";
+    if (C.wallet) { try { C.wallet.focus(); } catch (e) {} }
+  });
   C.tryAnotherBtn.addEventListener("click", () => { resetPanels(); C.wallet.focus(); });
   if (C.blockedChangeProjectBtn) C.blockedChangeProjectBtn.addEventListener("click", backToProjects);
   if (C.burnBtn) C.burnBtn.addEventListener("click", doBurn);
@@ -9720,6 +9757,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
               '<div><span>X handle</span><b id="cpRcHandle">—</b></div>' +
               '<div><span>Spot status</span><b id="cpRcStatus" style="color:var(--ok)">Pending approval</b></div>' +
             '</div>' +
+            '<button class="btn btn-ghost" id="cpAgainBtn" type="button" style="width:100%;margin-top:16px">Submit another wallet</button>' +
           '</div>' +
         '</div>';
     }
@@ -9805,6 +9843,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   function cpWire() {
     const body = document.getElementById("cpBody");
     if (!body) return;
+    const againBtn = document.getElementById("cpAgainBtn");
+    if (againBtn) againBtn.addEventListener("click", () => {
+      const sb = document.getElementById("cpSuccessBox"); if (sb) sb.hidden = true;
+      const sw = document.getElementById("cpStepWallet"); if (sw) { sw.hidden = false; try { sw.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }); } catch (e) {} }
+      const w = document.getElementById("cpWallet"); if (w) { try { w.focus(); } catch (e) {} }
+    });
     const walletEl = document.getElementById("cpWallet");
     const connectBtn = document.getElementById("cpConnectBtn");
     const verifyBtn = document.getElementById("cpVerifyBtn");
@@ -10517,7 +10561,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       setTxt("cpRcHandle", normHandle(own.raw));
       setTxt("cpRcStatus", "Pending approval");
       try { DCResume.clear(cp.slug); } catch (e) {}
-      if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Claim submitted!", message: "Your claim for " + cp.camp.name + " is pending approval by the campaign manager.", sound: "claim" });
+      cpResetAfterSubmit();
+      if (window.BeliefPopup) BeliefPopup.show({ type: "success", title: "Submitted!", message: "Your claim for " + cp.camp.name + " is pending approval by the campaign manager.", sound: "claim" });
       if (window.BeliefSound) BeliefSound.play("claim");
       if (success) success.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
       // Refresh counts in the background without wiping the success panel.
@@ -10548,6 +10593,34 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       cp.submitting = false;
       cpRefreshSubmit();
     }
+  }
+
+  /* After a claim is submitted: clear the wallet, handle, ticked tasks and
+     saved progress so the next wallet starts from scratch. */
+  function cpResetAfterSubmit() {
+    const scope = cp.slug || "";
+    try {
+      const all = _taskDoneAll();
+      Object.keys(all).forEach((k) => { if (k.indexOf("c:" + scope + ":") === 0) delete all[k]; });
+      _taskDoneSave(all);
+    } catch (e) {}
+    try {
+      const all = _taskPendingAll();
+      Object.keys(all).forEach((k) => { if (k.indexOf("c:" + scope + ":") === 0) delete all[k]; });
+      _taskPendingSave(all);
+    } catch (e) {}
+    try { localStorage.removeItem("belief_dc_verified_" + String(scope).toLowerCase()); } catch (e) {}
+    try { DCResume.clear(scope); } catch (e) {}
+    cp.verified = null;
+    cp.taskState = {};
+    cp.pendingBurn = null;
+    const w = document.getElementById("cpWallet"); if (w) w.value = "";
+    const h = document.getElementById("cpHandleInput"); if (h) h.value = "";
+    const ts = document.getElementById("cpTaskStep"); if (ts) ts.hidden = true;
+    const hs = document.getElementById("cpHandleStep"); if (hs) hs.hidden = true;
+    const vr = document.getElementById("cpVerifyResult"); if (vr) vr.hidden = true;
+    const sw = document.getElementById("cpStepWallet"); if (sw) sw.hidden = false;
+    try { cpPaintTasks(); cpRefreshSubmit(); } catch (e) {}
   }
 
   async function cpCheckStatus() {
