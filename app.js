@@ -6589,29 +6589,34 @@ $$("[data-scroll]").forEach((a) => {
   async function adLoadDiscordChannels(guildId, selectedChannelId) {
     _adDiscordChannels = [];
     adFillDiscordChannels(selectedChannelId || "");
-    if (!guildId) return;
+    if (!guildId) return { ok: false };
     const ckCh = "belief_dc_channels_" + guildId;
     const cachedCh = adDcCacheGet(ckCh, []);
     if (Array.isArray(cachedCh) && cachedCh.length) { _adDiscordChannels = cachedCh; adFillDiscordChannels(selectedChannelId || ""); }
-    const pRoles = adLoadDiscordRoles(guildId);
+    // Roles load in the background so channels appear immediately.
+    adLoadDiscordRoles(guildId).catch(() => {});
     try {
       const r = await adminApi({ action: "adminDiscordChannels", guildId: guildId });
       if (r && r.ok) {
         _adDiscordChannels = r.channels || [];
         adDcCacheSet(ckCh, _adDiscordChannels);
         adFillDiscordChannels(selectedChannelId || "");
+        if (r.guildName && /^[0-9]{5,25}$/.test(String(guildId))) {
+          const g = _adDiscordGuilds.find((x) => x.id === String(guildId));
+          if (g && (!g.name || g.name.indexOf("Server ") === 0)) { g.name = r.guildName; adFillDiscordServers(String(guildId)); }
+        }
         const wsel = $("#adDiscordWinnersChannelSelect");
         const wcn = $("#adDiscordWinnersChannelName");
         if (wsel && wcn && wcn.value) {
           const match = _adDiscordChannels.find((x) => x.name === wcn.value);
           if (match) wsel.value = match.id;
         }
-      } else {
-        const box = $("#adDiscordMsg");
-        if (box) { box.innerHTML = adDiscordErrHtml(r && r.error ? r : { error: "Couldn’t load channels." }); box.className = "msg show err"; box.style.marginTop = "0"; }
+        return { ok: true, channels: _adDiscordChannels };
       }
-    } catch (e) { adDiscordMsg((e && e.message) || "Couldn’t load channels.", "err"); }
-    await pRoles;
+      const box = $("#adDiscordMsg");
+      if (box) { box.innerHTML = adDiscordErrHtml(r && r.error ? r : { error: "Couldn’t load channels." }); box.className = "msg show err"; box.style.marginTop = "0"; }
+      return { ok: false, error: (r && r.error) || "Couldn’t load channels." };
+    } catch (e) { adDiscordMsg((e && e.message) || "Couldn’t load channels.", "err"); return { ok: false, error: (e && e.message) || "Couldn’t load channels." }; }
   }
   let _adConnRefreshing = false;
   let _adConnPromise = null;
@@ -6991,16 +6996,21 @@ $$("[data-scroll]").forEach((a) => {
     setTimeout(() => { adRefreshDiscordConnection(true).catch(() => {}); }, 50);
   });
   if ($("#adDiscordUseManualGuild")) $("#adDiscordUseManualGuild").addEventListener("click", async () => {
+    const btn = $("#adDiscordUseManualGuild");
     const inp = $("#adDiscordManualGuild");
     const gid = ((inp && inp.value) || "").trim();
     if (!/^[0-9]{5,25}$/.test(gid)) { adDiscordMsg("Enter a valid Discord Server ID (numbers only — right-click the server → Copy Server ID).", "err"); return; }
     adDiscordMsg("Loading server…", "ok");
+    if (btn) { btn.disabled = true; btn.textContent = "Loading…"; }
     if (!_adDiscordGuilds.some((g) => g.id === gid)) _adDiscordGuilds.push({ id: gid, name: "Server " + gid.slice(-4), canManage: true, botIn: true });
     adFillDiscordServers(gid);
     const sel = $("#adDiscordServerSelect"); if (sel) sel.value = gid;
     const gInput = $("#adDiscordGuild"); if (gInput) gInput.value = gid;
-    await adLoadDiscordChannels(gid, "");
-    adDiscordMsg(_adDiscordChannels.length ? ("Loaded " + _adDiscordChannels.length + " channel" + (_adDiscordChannels.length === 1 ? "" : "s") + ".") : "No channels loaded for that server — make sure the bot is in it.", _adDiscordChannels.length ? "ok" : "warn");
+    try {
+      const res = await adLoadDiscordChannels(gid, "");
+      if (res && res.ok) adDiscordMsg(_adDiscordChannels.length ? ("Loaded " + _adDiscordChannels.length + " channel" + (_adDiscordChannels.length === 1 ? "" : "s") + ".") : "Loaded the server, but it has no text channels.", _adDiscordChannels.length ? "ok" : "warn");
+      else adDiscordMsg((res && res.error) || "Couldn’t load that server — make sure the bot is in it.", "err");
+    } finally { if (btn) { btn.disabled = false; btn.textContent = "Load server"; } }
   });
   if ($("#adDiscordRefreshServers")) $("#adDiscordRefreshServers").addEventListener("click", async () => {
     adDiscordMsg("Loading your servers…", "ok");
@@ -8047,24 +8057,48 @@ $$("[data-scroll]").forEach((a) => {
   async function cbLoadChannels(guildId, selectedChannelId) {
     _cbChannels = [];
     cbFillChannels(selectedChannelId || "");
-    if (!guildId) return;
+    if (!guildId) return { ok: false };
     const ckCh = "belief_dc_channels_" + guildId;
     let cachedCh = [];
     try { cachedCh = JSON.parse(localStorage.getItem(ckCh) || "[]"); } catch (e) { cachedCh = []; }
     if (Array.isArray(cachedCh) && cachedCh.length) { _cbChannels = cachedCh; cbFillChannels(selectedChannelId || ""); }
-    const pRoles = cbLoadRoles(guildId);
+    cbLoadRoles(guildId).catch(() => {});
     try {
       const r = await mgrApi({ action: "managerDiscordChannels", guildId: guildId });
-      if (r && r.ok) { _cbChannels = r.channels || []; try { localStorage.setItem(ckCh, JSON.stringify(_cbChannels)); } catch (e) {} cbFillChannels(selectedChannelId || ""); }
-      else {
-        const box = document.getElementById("cbDiscordMsg");
-        if (box) {
-          box.innerHTML = esc((r && r.error) || "Couldn’t load channels.") + (r && r.inviteUrl ? ' <a href="' + esc(r.inviteUrl) + '" target="_blank" rel="noopener" style="text-decoration:underline">Add bot to this server ↗</a>' : "") + (r && r.adminInviteUrl ? ' · <a href="' + esc(r.adminInviteUrl) + '" target="_blank" rel="noopener" style="text-decoration:underline">Add bot with Administrator ↗</a>' : "");
-          box.className = "msg show err";
+      if (r && r.ok) {
+        _cbChannels = r.channels || [];
+        try { localStorage.setItem(ckCh, JSON.stringify(_cbChannels)); } catch (e) {}
+        cbFillChannels(selectedChannelId || "");
+        if (r.guildName && /^[0-9]{5,25}$/.test(String(guildId))) {
+          const g = _cbGuilds.find((x) => x.id === String(guildId));
+          if (g && (!g.name || g.name.indexOf("Server ") === 0)) { g.name = r.guildName; cbFillGuilds(String(guildId)); }
         }
+        return { ok: true, channels: _cbChannels };
       }
-    } catch (e) { cbDiscordMsg((e && e.message) || "Couldn’t load channels.", "err"); }
-    await pRoles;
+      const box = document.getElementById("cbDiscordMsg");
+      if (box) {
+        box.innerHTML = esc((r && r.error) || "Couldn’t load channels.") + (r && r.inviteUrl ? ' <a href="' + esc(r.inviteUrl) + '" target="_blank" rel="noopener" style="text-decoration:underline">Add bot to this server ↗</a>' : "") + (r && r.adminInviteUrl ? ' · <a href="' + esc(r.adminInviteUrl) + '" target="_blank" rel="noopener" style="text-decoration:underline">Add bot with Administrator ↗</a>' : "");
+        box.className = "msg show err";
+      }
+      return { ok: false, error: (r && r.error) || "Couldn’t load channels." };
+    } catch (e) { cbDiscordMsg((e && e.message) || "Couldn’t load channels.", "err"); return { ok: false, error: (e && e.message) || "Couldn’t load channels." }; }
+  }
+  async function cbManualGuildLoad() {
+    const inp = document.getElementById("cbDiscordManualGuild");
+    const btn = document.getElementById("cbDiscordUseManualGuild");
+    const gid = ((inp && inp.value) || "").trim();
+    if (!/^[0-9]{5,25}$/.test(gid)) { cbDiscordMsg("Enter a valid Discord Server ID (numbers only — right-click the server → Copy Server ID).", "err"); return; }
+    cbDiscordMsg("Loading server…", "ok");
+    if (btn) { btn.disabled = true; btn.textContent = "Loading…"; }
+    if (!_cbGuilds.some((g) => g.id === gid)) _cbGuilds.push({ id: gid, name: "Server " + gid.slice(-4), canManage: true, botIn: true });
+    cbFillGuilds(gid);
+    const gsel2 = document.getElementById("cbDiscordGuild");
+    if (gsel2) gsel2.value = gid;
+    try {
+      const res = await cbLoadChannels(gid, "");
+      if (res && res.ok) cbDiscordMsg(_cbChannels.length ? ("Loaded " + _cbChannels.length + " channel" + (_cbChannels.length === 1 ? "" : "s") + ".") : "Loaded the server, but it has no text channels.", _cbChannels.length ? "ok" : "warn");
+      else cbDiscordMsg((res && res.error) || "Couldn’t load that server — make sure the bot is in it.", "err");
+    } finally { if (btn) { btn.disabled = false; btn.textContent = "Load server"; } }
   }
   function cbDiscordPayload() {
     const gsel = document.getElementById("cbDiscordGuild");
@@ -8090,14 +8124,16 @@ $$("[data-scroll]").forEach((a) => {
   }
   async function cbInitDiscordCard(c) {
     const hint = document.getElementById("cbBotInviteHint");
-    const cfg = await BeliefDiscord.getStatus(true);
-    if (hint) {
+    // Fill the bot-invite hint in the background so the Discord buttons below
+    // work immediately (no waiting on the config request).
+    BeliefDiscord.getStatus(true).then(function (cfg) {
+      if (!hint) return;
       if (cfg && cfg.clientId) {
         hint.innerHTML = 'Invite the BELIEF bot with <b>View Channels + Send Messages</b> (re-invite if channels don’t load): <a href="https://discord.com/oauth2/authorize?client_id=' + encodeURIComponent(cfg.clientId) + '&scope=bot&permissions=3072" target="_blank" rel="noopener" style="text-decoration:underline">Add bot to server ↗</a> · <a href="https://discord.com/oauth2/authorize?client_id=' + encodeURIComponent(cfg.clientId) + '&scope=bot&permissions=8" target="_blank" rel="noopener" style="text-decoration:underline">Add bot with Administrator ↗</a>' + (cfg.botConfigured === false ? ' <span style="color:var(--err)">(bot token not set on the server yet — ask the site owner)</span>' : '');
       } else {
         hint.textContent = "Discord app is not configured on the server yet (Admin → Discord verification). Ask the site owner to set the Discord client ID and bot token.";
       }
-    }
+    }).catch(function () {});
     const savedGuild = c.discordGuildId || "";
     const savedChannel = c.discordChannelId || "";
     const tplInit = document.getElementById("cbPostTemplate");
@@ -8211,8 +8247,8 @@ $$("[data-scroll]").forEach((a) => {
       } catch (e) { return _cbDiscordConnected; }
       finally { _cbConnRefreshing = false; }
     }
-    let _cbOAuthReady = false;
-    try { const sc = await BeliefDiscord.getStatus(true); _cbOAuthReady = !!(sc && (sc.oauthConfigured || (sc.clientId && sc.botConfigured))); } catch (e) {}
+    let _cbOAuthReady = true; // optimistic; refreshed in background below
+    BeliefDiscord.getStatus(true).then(function (sc) { _cbOAuthReady = !!(sc && (sc.oauthConfigured || (sc.clientId && sc.botConfigured))); }).catch(function () {});
     const loadBtn = document.getElementById("cbDiscordLoadGuilds");
     if (loadBtn) loadBtn.addEventListener("click", async () => {
       if (!_cbDiscordConnected) {
@@ -8321,19 +8357,8 @@ $$("[data-scroll]").forEach((a) => {
       }
       await cbLoadChannels(gsel.value, "");
     });
-    const manualBtn = document.getElementById("cbDiscordUseManualGuild");
-    if (manualBtn) manualBtn.addEventListener("click", async () => {
-      const inp = document.getElementById("cbDiscordManualGuild");
-      const gid = ((inp && inp.value) || "").trim();
-      if (!/^[0-9]{5,25}$/.test(gid)) { cbDiscordMsg("Enter a valid Discord Server ID (numbers only — right-click the server → Copy Server ID).", "err"); return; }
-      cbDiscordMsg("Loading server…", "ok");
-      if (!_cbGuilds.some((g) => g.id === gid)) _cbGuilds.push({ id: gid, name: "Server " + gid.slice(-4), canManage: true, botIn: true });
-      cbFillGuilds(gid);
-      const gsel2 = document.getElementById("cbDiscordGuild");
-      if (gsel2) gsel2.value = gid;
-      await cbLoadChannels(gid, "");
-      cbDiscordMsg(_cbChannels.length ? ("Loaded " + _cbChannels.length + " channel" + (_cbChannels.length === 1 ? "" : "s") + ".") : "No channels loaded for that server — make sure the bot is in it.", _cbChannels.length ? "ok" : "warn");
-    });
+    // Manual server-ID loading is bound once at module level (works even before
+    // this card finishes initialising). See cbManualGuildLoad below.
     const wselEl = document.getElementById("cbDiscordWinnersChannel");
     if (wselEl) wselEl.addEventListener("change", () => {
       const ch = _cbChannels.find((x) => x.id === wselEl.value);
@@ -9921,6 +9946,15 @@ $$("[data-scroll]").forEach((a) => {
       }
     } catch (e) { /* stay on auth */ }
   };
+  // Delegated binding: "Load server" works immediately for any campaign card,
+  // even before the Discord card finishes loading its config.
+  if (!window.__cbManualGuildBound) {
+    window.__cbManualGuildBound = true;
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest("#cbDiscordUseManualGuild")) { cbManualGuildLoad(); }
+    });
+  }
   window.__campaignOnShow = function (slug) { campaignOnShow(slug); };
 
   // If the page loaded directly on #c/<slug> or #manager, showAuth initial state is fine.
