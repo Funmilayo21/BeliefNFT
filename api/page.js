@@ -43,6 +43,21 @@ const PAGES = {
     desc: "The BELIEF roadmap.",
     image: "/og-image.jpg"
   },
+  manager: {
+    title: "Manager — BELIEF",
+    desc: "Run your own BELIEF campaign.",
+    image: "/og-image.jpg"
+  },
+  admin: {
+    title: "Admin — BELIEF",
+    desc: "BELIEF admin.",
+    image: "/og-image.jpg"
+  },
+  myclaims: {
+    title: "My claims — BELIEF",
+    desc: "Your BELIEF claims and activities.",
+    image: "/og-image.jpg"
+  },
   activity: {
     title: "Activity — BELIEF",
     desc: "Recent BELIEF activity.",
@@ -55,16 +70,37 @@ const isBot = (req) => BOT_UA.test(String((req.headers && (req.headers["user-age
 
 const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// Serve the app shell at the clean URL (no redirect, no hash) for real browsers.
+let _indexHtml = null;
+async function serveApp(res) {
+  if (_indexHtml === null) {
+    try {
+      const fs = require("fs");
+      const path = require("path");
+      _indexHtml = fs.readFileSync(path.join(process.cwd(), "index.html"), "utf8");
+    } catch (e) {
+      try {
+        const r = await fetch(SITE + "/index.html");
+        _indexHtml = r.ok ? await r.text() : "";
+      } catch (e2) { _indexHtml = ""; }
+    }
+  }
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+  if (_indexHtml) { res.status(200).send(_indexHtml); return; }
+  res.writeHead(302, { Location: "/" });
+  res.end();
+}
+
 module.exports = async (req, res) => {
   const key = String((req.query && (req.query.p || req.query.page)) || "").trim().toLowerCase();
   const page = PAGES[key] || PAGES.claim;
-  const target = SITE + "/#" + encodeURIComponent(key || "claim");
+  const target = SITE + "/" + encodeURIComponent(key || "claim");
   const image = SITE + page.image;
 
-  // Humans: instant redirect to the app section (no preview page shown).
+  // Humans: serve the app right here at the clean path (/swap, /flip ...).
   if (!isBot(req)) {
-    res.writeHead(302, { Location: "/#" + encodeURIComponent(key || "claim"), "Cache-Control": "no-store" });
-    res.end();
+    await serveApp(res);
     return;
   }
 

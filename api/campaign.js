@@ -6,19 +6,33 @@ const SITE = "https://beliefnft.site";
 
 const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// Link-preview bots (WhatsApp, Discord, X, Telegram, Slack, Facebook...) read the
-// meta tags; real browsers are redirected instantly to the app page.
 const BOT_UA = /whatsapp|discordbot|twitterbot|telegrambot|slackbot|facebookexternalhit|facebot|linkedinbot|embedly|pinterest|redditbot|skypeuripreview|vkshare|w3c_validator|googlebot|bingbot|applebot|curl|wget|python-requests|axios|node-fetch/i;
 const isBot = (req) => BOT_UA.test(String((req.headers && (req.headers["user-agent"] || req.headers["User-Agent"])) || ""));
 
+// Serve the app shell at the clean URL (/c/<slug>) for real browsers.
+let _indexHtml = null;
+async function serveApp(res) {
+  if (_indexHtml === null) {
+    try {
+      const fs = require("fs");
+      const path = require("path");
+      _indexHtml = fs.readFileSync(path.join(process.cwd(), "index.html"), "utf8");
+    } catch (e) {
+      try {
+        const r = await fetch(SITE + "/index.html");
+        _indexHtml = r.ok ? await r.text() : "";
+      } catch (e2) { _indexHtml = ""; }
+    }
+  }
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+  if (_indexHtml) { res.status(200).send(_indexHtml); return; }
+  res.writeHead(302, { Location: "/" });
+  res.end();
+}
+
 module.exports = async (req, res) => {
   const slug = String((req.query && req.query.slug) || "").trim();
-  // Humans: instant 302 to the app (no white "Opening…" page).
-  if (!isBot(req)) {
-    res.writeHead(302, { Location: "/#c/" + encodeURIComponent(slug), "Cache-Control": "no-store" });
-    res.end();
-    return;
-  }
   let camp = null;
   try {
     const r = await fetch(ENDPOINT + "?action=listPublicCampaigns&format=json");
@@ -27,8 +41,13 @@ module.exports = async (req, res) => {
     camp = list.find((c) => String(c.slug || "") === slug || String(c.id || "") === slug) || null;
   } catch (e) { camp = null; }
 
+  if (!isBot(req)) {
+    await serveApp(res);
+    return;
+  }
+
   if (!camp) {
-    res.writeHead(302, { Location: "/#campaigns" });
+    res.writeHead(302, { Location: "/campaigns" });
     res.end();
     return;
   }
@@ -41,7 +60,7 @@ module.exports = async (req, res) => {
     ? (SITE + "/api/campaign-image?slug=" + encodeURIComponent(camp.slug || slug) + "&v=" + encodeURIComponent(String(camp.updatedAt || "").slice(0, 19)))
     : (SITE + "/icon-512.png");
   const url = SITE + "/c/" + encodeURIComponent(camp.slug || slug);
-  const target = "/#c/" + encodeURIComponent(camp.slug || slug);
+  const target = "/c/" + encodeURIComponent(camp.slug || slug);
   const title = name + " — BELIEF Giveaway";
   const logoUrl = String(camp.logo || "").trim();
   const isDirectImage = /^https?:\/\//i.test(logoUrl);
