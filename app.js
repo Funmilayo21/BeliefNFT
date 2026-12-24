@@ -2806,9 +2806,12 @@ $$("[data-scroll]").forEach((a) => {
           ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" ? ' data-tlinkopen="' + i + '"' : '') + '>' + esc(linkText) +
             ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
           : "";
+        const extInvite = isDiscord && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url);
         const hint = isDiscord
           ? (discordVerify
-              ? "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + "."
+              ? (extInvite
+                  ? "Join the Discord server using the button above, then press Connect Discord — we check that you joined the server."
+                  : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
               : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
           : t.type === "comment" ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
           : t.type === "follow" ? "Open the link and follow, then tick Done."
@@ -2891,9 +2894,10 @@ $$("[data-scroll]").forEach((a) => {
         const oldTxt = btn.textContent;
         btn.textContent = "Connecting…";
         if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
+        const taskInvite = (task.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(task.url)) ? task.url : "";
         const res = await BeliefDiscord.connect(task.role || "", (m) => {
           if (status) { status.className = "task-status"; status.textContent = m; }
-        }, task.guildId || "");
+        }, taskInvite || task.guildId || "");
         btn.disabled = false;
         btn.textContent = oldTxt;
         if (!res.ok) {
@@ -9642,9 +9646,12 @@ $$("[data-scroll]").forEach((a) => {
           const discordVerify = isDiscord && t.verify !== false && (BeliefDiscord.configured() || (!!(cp.camp && cp.camp.discordGuildId) && BeliefDiscord.oauthConfigured()));
           const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : t.type === "tag" ? "Open post" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
           const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" || t.type === "tag" ? ' data-cplinkopen="' + i + '"' : '') + '>' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "";
+          const extInvite = isDiscord && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url);
           const hint = isDiscord
             ? (discordVerify
-                ? "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + "."
+                ? (extInvite
+                    ? "Join the Discord server using the button above, then press Connect Discord — we check that you joined the server."
+                    : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
                 : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
             : t.type === "tag"
               ? "Write a post tagging " + (t.tagCount || 1) + " friend" + ((t.tagCount || 1) === 1 ? "" : "s") + " (not yourself). Paste your post link and the tagged @handles below, then press Verify."
@@ -9709,9 +9716,10 @@ $$("[data-scroll]").forEach((a) => {
           const oldTxt = b.textContent;
           b.disabled = true; b.textContent = "Connecting…";
           if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
+          const taskInvite = (t && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url)) ? t.url : "";
           const res = await BeliefDiscord.connect((t && t.role) || "", (m) => {
             if (status) { status.className = "task-status"; status.textContent = m; }
-          }, (t && (t.guildId || (cp.camp && cp.camp.discordGuildId))) || "");
+          }, taskInvite || (t && (t.guildId || (cp.camp && cp.camp.discordGuildId))) || "");
           b.disabled = false; b.textContent = oldTxt;
           if (!res.ok) {
             cp.taskState[i] = null;
