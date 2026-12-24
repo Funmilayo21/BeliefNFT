@@ -8663,8 +8663,15 @@ $$("[data-scroll]").forEach((a) => {
       const r = await mgrApi({ action: "saveCampaign", campaign: JSON.stringify(campaign) });
       if (r && r.ok) {
         mgrState.campaigns = mgrState.campaigns || [];
-        await mgrLoadCampaigns();
+        // Use the saved campaign from the response right away (no waiting for a second list call).
+        if (r.campaign && r.campaign.id) {
+          const idx = mgrState.campaigns.findIndex((x) => x.id === r.campaign.id);
+          if (idx >= 0) mgrState.campaigns[idx] = Object.assign({}, mgrState.campaigns[idx], r.campaign);
+          else mgrState.campaigns.unshift(r.campaign);
+        }
+        try { renderCampaignList(); } catch (eRL) {}
         showMgrView("list");
+        mgrLoadCampaigns().catch(function () {});
         let extra = "";
         if (r.discordPost && r.discordPost.ok) extra = " Posted to Discord.";
         else if (r.discordPost && r.discordPost.error) extra = " Discord post failed: " + r.discordPost.error;
@@ -9099,19 +9106,40 @@ $$("[data-scroll]").forEach((a) => {
     if (logo) { logo.hidden = true; logo.removeAttribute("src"); }
     if (aside) aside.innerHTML = "";
     if (pct) pct.textContent = "Loading…";
-    if (body) body.innerHTML = '<span class="token-empty">Loading campaign…</span>';
     if (!slug) { if (body) body.innerHTML = '<p class="sub">No campaign specified.</p>'; return; }
+    // Instant paint from the cached copy (saved when the campaign list or page was last loaded).
+    const cachedCamp = campOneCacheRead(slug);
+    if (cachedCamp) {
+      cp.camp = cachedCamp;
+      try { renderCampaign(); } catch (eC0) {}
+    } else if (body) {
+      body.innerHTML = '<span class="token-empty">Loading campaign…</span>';
+    }
     let r;
     try { r = await jsonp({ action: "getCampaign", slug: slug }); }
-    catch (e) { if (body) body.innerHTML = '<p class="sub">Couldn’t reach the campaign server. Check your connection and try again.</p>'; return; }
+    catch (e) {
+      if (cp.camp) return; // cached page is already showing
+      if (body) body.innerHTML = '<p class="sub">Couldn’t reach the campaign server. Check your connection and try again.</p>';
+      return;
+    }
     if (!r || !r.ok || !r.campaign) {
+      if (cp.camp) return;
       if (body) body.innerHTML = '<div class="verify-box"><span class="tier-badge no">Not found</span><p style="margin-top:10px">This campaign doesn’t exist or was removed. Check the link or browse <a href="#claim" style="text-decoration:underline">live projects</a>.</p></div>';
       if (pct) pct.textContent = "Not found";
       return;
     }
     cp.camp = r.campaign;
-    try { await BeliefDiscord.getStatus(); } catch (e) {}
+    campOneCacheWrite(slug, r.campaign);
     renderCampaign();
+    // Discord config loads in the background; when it arrives, refresh the tasks
+    // so the Discord task shows "Connect Discord" (role verification) correctly.
+    (function () {
+      const before = BeliefDiscord.configured();
+      Promise.resolve().then(function () { return BeliefDiscord.getStatus(); }).then(function () {
+        if (!cp.camp || cp.slug !== slug) return;
+        if (BeliefDiscord.configured() !== before) { try { renderCampaign(); } catch (eR) {} }
+      }).catch(function () {});
+    })();
   }
 
   function fmtShort(iso) {
@@ -10085,6 +10113,21 @@ $$("[data-scroll]").forEach((a) => {
   }
   function campPublicCacheWrite(list) {
     try { localStorage.setItem(CAMP_PUBLIC_CACHE, JSON.stringify({ at: Date.now(), list: list })); } catch (e) {}
+    // Also keep each campaign on its own so opening a campaign card is instant.
+    try { (list || []).forEach(function (c) { if (c && c.slug) campOneCacheWrite(c.slug, c); }); } catch (e2) {}
+  }
+  function campOneCacheRead(slug) {
+    try {
+      const raw = localStorage.getItem("belief_camp_one_" + String(slug || "").toLowerCase());
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (!o || !o.c || Date.now() - (o.at || 0) > 10 * 60 * 1000) return null;
+      return o.c;
+    } catch (e) { return null; }
+  }
+  function campOneCacheWrite(slug, camp) {
+    if (!slug || !camp) return;
+    try { localStorage.setItem("belief_camp_one_" + String(slug).toLowerCase(), JSON.stringify({ at: Date.now(), c: camp })); } catch (e) {}
   }
   async function loadPublicCampaigns(containerId, emptyHtml) {
     const wrap = document.getElementById(containerId);
@@ -11659,6 +11702,21 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     if (out.length > 280) out = out.slice(0, 277) + "...";
     return out;
   };
+  // Try to put the campaign image on the clipboard so the manager can paste it
+  // into the X composer (X's web intent cannot attach media itself).
+  window.__beliefCopyImage = async function (imgUrl) {
+    if (!imgUrl) return false;
+    try {
+      var res = await fetch(imgUrl, { mode: "cors" });
+      if (!res.ok) return false;
+      var blob = await res.blob();
+      if (!/^image\//.test(blob.type || "")) return false;
+      if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === "undefined") return false;
+      var type = blob.type === "image/webp" ? "image/png" : blob.type;
+      await navigator.clipboard.write([new ClipboardItem({ [type]: blob })]);
+      return true;
+    } catch (e) { return false; }
+  };
   window.__beliefOpenXComposer = function (text) {
     var url = window.__beliefXIntentUrl(text);
     var w = null;
@@ -11681,9 +11739,22 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       if (editing) text = window.__beliefClientWriteup(editing);
     }
     if (!text) { xMsg("Couldn’t build the post text — press Auto write-up first.", "err"); return; }
-    var opened = window.__beliefOpenXComposer(text);
-    if (opened) xMsg("Opening X with your post — press Post on X to publish (free, no API key).", "ok");
-    else xMsg("Couldn’t open X — press “Copy X post” and paste it into X.", "err");
+    // Copy the campaign image to the clipboard first (so it can be pasted into X),
+    // then open X. X's web intent only accepts text — the image is pasted with Ctrl+V.
+    var campObj = null;
+    try { campObj = (window.__mgrEditingCampaign && window.__mgrEditingCampaign()) || null; } catch (e0) { campObj = null; }
+    var imgUrl = (campObj && campObj.logo) ? String(campObj.logo).trim() : "";
+    if (imgUrl && imgUrl.indexOf("data:") === 0) imgUrl = location.origin + "/api/campaign-image?slug=" + encodeURIComponent((campObj && (campObj.slug || campObj.id)) || "");
+    var finishOpen = function (imgCopied) {
+      var opened = window.__beliefOpenXComposer(text);
+      if (!opened) { xMsg("Couldn’t open X — press “Copy X post” and paste it into X.", "err"); return; }
+      if (imgCopied) xMsg("X opened with your post. The campaign image is copied — press Ctrl+V (or paste) in the X composer to add it, then Post.", "ok");
+      else if (imgUrl) xMsg("X opened with your post. Add the campaign image in X (download it from the campaign page if needed), then press Post.", "ok");
+      else xMsg("Opening X with your post — press Post on X to publish (free, no API key).", "ok");
+    };
+    if (imgUrl) {
+      window.__beliefCopyImage(imgUrl).then(finishOpen).catch(function () { finishOpen(false); });
+    } else finishOpen(false);
   });
   // Manual posting: copy the exact write-up to the clipboard (paste into X / Discord).
   document.addEventListener("click", async function (e) {
