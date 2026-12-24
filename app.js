@@ -2335,6 +2335,58 @@ $$("[data-scroll]").forEach((a) => {
 /* ==========================================================
    CLAIM view
    ========================================================== */
+/* ==========================================================
+   Task link countdown (5 seconds)
+   Simple link tasks (follow / like / repost / telegram / other) can no
+   longer be ticked by hand. Opening the task link starts a 5-second
+   countdown; when it ends the task ticks itself. The start time is kept
+   in localStorage so leaving the tab or reloading the page keeps it going.
+   Discord, Comment and Tag tasks are not touched by this.
+   ========================================================== */
+const TASK_WAIT_MS = 5000;
+const K_TASK_PENDING = "belief_v2_task_pending";
+const _taskScopes = {};
+let _taskTimer = null;
+function _taskPendingAll() { try { const v = JSON.parse(localStorage.getItem(K_TASK_PENDING) || "{}"); return (v && typeof v === "object") ? v : {}; } catch (e) { return {}; } }
+function _taskPendingSave(all) { try { localStorage.setItem(K_TASK_PENDING, JSON.stringify(all)); } catch (e) {} }
+function taskPendingSet(scope, i, url) { const all = _taskPendingAll(); all[scope + ":" + i] = { at: Date.now(), url: url || "" }; _taskPendingSave(all); }
+function taskPendingScope(scope) { const all = _taskPendingAll(); const out = []; Object.keys(all).forEach((k) => { if (k.indexOf(scope + ":") === 0) out.push({ key: k, i: k.slice(scope.length + 1), rec: all[k] }); }); return out; }
+function taskScopeRegister(scope, handlers) {
+  // Only one campaign scope is active at a time.
+  if (scope.indexOf("c:") === 0) Object.keys(_taskScopes).forEach((k) => { if (k.indexOf("c:") === 0 && k !== scope) delete _taskScopes[k]; });
+  _taskScopes[scope] = handlers;
+  taskCountdownRun();
+}
+function taskCountdownRun() {
+  if (_taskTimer) { clearInterval(_taskTimer); _taskTimer = null; }
+  const step = () => {
+    const all = _taskPendingAll();
+    let any = false;
+    Object.keys(_taskScopes).forEach((scope) => {
+      const h = _taskScopes[scope];
+      taskPendingScope(scope).forEach((p) => {
+        if (!p.rec || typeof p.rec.at !== "number") { delete all[p.key]; return; }
+        const left = TASK_WAIT_MS - (Date.now() - p.rec.at);
+        if (left <= 0) {
+          delete all[p.key];
+          try { h.onDone(p.i, p.rec); } catch (e) {}
+        } else {
+          any = true;
+          try { h.onTick(p.i, p.rec, left); } catch (e) {}
+        }
+      });
+    });
+    _taskPendingSave(all);
+    if (!any && _taskTimer) { clearInterval(_taskTimer); _taskTimer = null; }
+  };
+  step();
+  const still = Object.keys(_taskScopes).some((scope) => taskPendingScope(scope).length > 0);
+  if (still && !_taskTimer) _taskTimer = setInterval(step, 250);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) taskCountdownRun(); });
+window.addEventListener("focus", () => taskCountdownRun());
+window.addEventListener("pageshow", () => taskCountdownRun());
+
 (function claimInit() {
   const C = {
     projectStep: $("#projectStep"),
@@ -2826,6 +2878,7 @@ $$("[data-scroll]").forEach((a) => {
 
   function tierLabel(t) { return t === "gtd" ? "GTD · guaranteed" : t === "fcfs" ? "FCFS · first come" : t === "spot" ? "Spot" : "Not eligible"; }
 
+
   function getProjectTasks(project) {
     const list = [];
     // Every project requires following the BELIEF NFT X account.
@@ -2901,6 +2954,7 @@ $$("[data-scroll]").forEach((a) => {
 
   function renderTasks() {
     const tasks = getProjectTasks(selectedProject);
+    const _taskScope = (typeof selectedProject !== "undefined" && selectedProject && selectedProject.id) ? ("__claim_" + selectedProject.id) : "__claim__";
     taskState = {};
     const discordOn = BeliefDiscord.configured();
     if (!tasks.length) {
@@ -2912,6 +2966,7 @@ $$("[data-scroll]").forEach((a) => {
         const discordVerify = isDiscord && discordOn && t.verify !== false;
         const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
         const simpleTask = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
+        const autoWait = simpleTask && !!t.url;
         const link = t.url
           ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" ? ' data-tlinkopen="' + i + '"' : (simpleTask ? ' data-tlinkdone="' + i + '"' : '')) + '>' + esc(linkText) +
             ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
@@ -2924,12 +2979,12 @@ $$("[data-scroll]").forEach((a) => {
                   : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
               : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
           : t.type === "comment" ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
-          : t.type === "follow" ? "Open the link and follow, then tick Done."
-          : t.type === "like" ? "Open the link and like the post, then tick Done."
-          : t.type === "repost" ? "Open the link and repost it, then tick Done."
+          : t.type === "follow" ? "Click “Follow on X” and follow — the task ticks itself 5 seconds after you open the link."
+          : t.type === "like" ? "Click “Like on X” and like the post — the task ticks itself 5 seconds after you open the link."
+          : t.type === "repost" ? "Click “Repost on X” and repost it — the task ticks itself 5 seconds after you open the link."
           : t.type === "tag" ? "Write a post tagging the required friends, paste your post link and the tagged @handles, then press Verify."
-          : t.type === "telegram" ? "Open the link and join the Telegram channel/group, then tick Done."
-          : "Complete this task, then tick Done.";
+          : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 5 seconds after you open the link."
+          : "Open the link to complete this task — the task ticks itself 5 seconds after you open it.";
         let verifyBlock;
         if (discordVerify) {
           verifyBlock = '<div class="row" style="margin-top:10px"><button class="btn btn-dark btn-sm" type="button" data-tdiscord="' + i + '">Connect Discord</button></div>' +
@@ -2939,7 +2994,8 @@ $$("[data-scroll]").forEach((a) => {
             '<button class="btn btn-dark btn-sm" type="button" data-tverify="' + i + '">Verify</button></div>' +
             '<div class="task-status" data-tstatus="' + i + '"></div>';
         } else {
-          verifyBlock = '<div class="row"><label class="chip chip-done"><input type="checkbox" data-tcheck="' + i + '">Done</label></div>';
+          verifyBlock = '<div class="row"><label class="chip chip-done"><input type="checkbox" data-tcheck="' + i + '"' + (autoWait ? ' disabled' : '') + '>Done</label></div>' +
+            '<div class="task-status" data-tstatus="' + i + '"></div>';
         }
         return '<div class="task" data-task="' + i + '">' +
           '<div class="num">' + (i + 1) + '</div>' +
@@ -2951,6 +3007,7 @@ $$("[data-scroll]").forEach((a) => {
     }
     $$("[data-tcheck]", C.taskList).forEach((c) => {
       c.addEventListener("change", () => {
+        if (c.disabled) { paintTasks(); return; }
         taskState[c.dataset.tcheck] = c.checked ? { done: true, link: "" } : null;
         paintTasks();
         refreshSubmit();
@@ -2972,11 +3029,13 @@ $$("[data-scroll]").forEach((a) => {
         const i = a.dataset.tlinkdone;
         const task = tasks[i];
         if (!task) return;
-        taskState[i] = { done: true, link: task.url || "" };
+        taskState[i] = null;
+        taskPendingSet(_taskScope, i, task.url || "");
         const st = $('[data-tstatus="' + i + '"]', C.taskList);
-        if (st) { st.className = "task-status ok"; st.textContent = "✓ Task marked done."; }
+        if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 5s…"; }
         paintTasks();
         refreshSubmit();
+        taskCountdownRun();
       });
     });
     $$("[data-tverify]", C.taskList).forEach((btn) => {
@@ -3058,6 +3117,22 @@ $$("[data-scroll]").forEach((a) => {
         paintTasks();
         refreshSubmit();
       });
+    });
+    taskScopeRegister(_taskScope, {
+      onTick: (i, rec, left) => {
+        if (taskState[i] && taskState[i].done) return;
+        const st = $('[data-tstatus="' + i + '"]', C.taskList);
+        if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in " + Math.ceil(left / 1000) + "s…"; }
+      },
+      onDone: (i, rec) => {
+        const t = getProjectTasks(selectedProject)[i];
+        if (!t) return;
+        taskState[i] = { done: true, link: rec.url || t.url || "" };
+        const st = $('[data-tstatus="' + i + '"]', C.taskList);
+        if (st) { st.className = "task-status ok"; st.textContent = "✓ Task completed."; }
+        paintTasks();
+        refreshSubmit();
+      }
     });
     C.taskNote.innerHTML = "<span>" + esc(settings.note || CONFIG.note || "Uncompleted tasks are removed before the snapshot.") + "</span>";
     paintTasks();
@@ -9836,7 +9911,8 @@ $$("[data-scroll]").forEach((a) => {
           const discordVerify = isDiscord && t.verify !== false && (BeliefDiscord.configured() || (!!(cp.camp && cp.camp.discordGuildId) && BeliefDiscord.oauthConfigured()));
           const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : t.type === "tag" ? "Open post" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
           const simpleTask = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
-          const linkAttr = (t.type === "comment" || t.type === "tag") ? ' data-cplinkopen="' + i + '"' : (simpleTask ? ' data-cplinkdone="' + i + '"' : '');
+          const autoWait = simpleTask && !!t.url;
+          const linkAttr = (t.type === "comment" || t.type === "tag") ? ' data-cplinkopen="' + i + '"' : (autoWait ? ' data-cplinkdone="' + i + '"' : '');
           const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + linkAttr + '>' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "";
           const extInvite = isDiscord && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url);
           const hint = isDiscord
@@ -9849,11 +9925,11 @@ $$("[data-scroll]").forEach((a) => {
               ? "Write a post tagging " + (t.tagCount || 1) + " friend" + ((t.tagCount || 1) === 1 ? "" : "s") + " (not yourself). Paste your post link and the tagged @handles below, then press Verify."
               : t.type === "comment"
                 ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
-                : t.type === "follow" ? "Click “Follow on X” and follow — the task is marked ✓ as soon as you open it."
-                : t.type === "like" ? "Click “Like on X” and like the post — the task is marked ✓ as soon as you open it."
-                : t.type === "repost" ? "Click “Repost on X” and repost it — the task is marked ✓ as soon as you open it."
-                : t.type === "telegram" ? "Click “Join Telegram” and join — the task is marked ✓ as soon as you open it."
-                : "Open the link to complete this task — it is marked ✓ as soon as you open it.";
+                : t.type === "follow" ? "Click “Follow on X” and follow — the task ticks itself 5 seconds after you open the link."
+                : t.type === "like" ? "Click “Like on X” and like the post — the task ticks itself 5 seconds after you open the link."
+                : t.type === "repost" ? "Click “Repost on X” and repost it — the task ticks itself 5 seconds after you open the link."
+                : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 5 seconds after you open the link."
+                : "Open the link to complete this task — the task ticks itself 5 seconds after you open it.";
           let verifyBlock;
           if (discordVerify) {
             verifyBlock = '<div class="row" style="margin-top:10px"><button class="btn btn-dark btn-sm" type="button" data-cpdiscord="' + i + '">Connect Discord</button></div>' +
@@ -9870,7 +9946,8 @@ $$("[data-scroll]").forEach((a) => {
               '<button class="btn btn-dark btn-sm" type="button" data-cpverify="' + i + '">Verify</button>' +
               '</div><div class="task-status" data-cpstatus="' + i + '"></div>';
           } else {
-            verifyBlock = '<div class="row"><label class="chip chip-done"><input type="checkbox" data-cpcheck="' + i + '">Done</label></div>';
+            verifyBlock = '<div class="row"><label class="chip chip-done"><input type="checkbox" data-cpcheck="' + i + '"' + (autoWait ? ' disabled' : '') + '>Done</label></div>' +
+              '<div class="task-status" data-cpstatus="' + i + '"></div>';
           }
           return '<div class="task" data-cptask="' + i + '">' +
             '<div class="num">' + (i + 1) + '</div>' +
@@ -9881,6 +9958,7 @@ $$("[data-scroll]").forEach((a) => {
         }).join("");
         list.dataset.built = String(tasks.length);
         list.querySelectorAll("[data-cpcheck]").forEach((c) => c.addEventListener("change", () => {
+          if (c.disabled) { cpPaintTaskClasses(); return; }
           const i = Number(c.dataset.cpcheck);
           cp.taskState[i] = c.checked ? { done: true, link: "" } : null;
           cpPaintTaskClasses();
@@ -9902,16 +9980,18 @@ $$("[data-scroll]").forEach((a) => {
           }, 350);
         }));
         // Simple tasks (follow / like / repost / telegram / other): clicking the task
-        // link marks the task as done (✓). It stays ticked; the visitor can untick it.
+        // link starts a 5-second countdown; the task ticks itself when it ends.
         list.querySelectorAll("[data-cplinkdone]").forEach((a) => a.addEventListener("click", () => {
           const i = Number(a.dataset.cplinkdone);
           const t = tasks[i];
           if (!t) return;
-          cp.taskState[i] = { done: true, link: t.url || "" };
+          cp.taskState[i] = null;
+          taskPendingSet("c:" + cp.slug, i, t.url || "");
           const st = list.querySelector('[data-cpstatus="' + i + '"]');
-          if (st) { st.className = "task-status ok"; st.textContent = "✓ Task marked done."; }
+          if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in 5s…"; }
           cpPaintTaskClasses();
           cpRefreshSubmit();
+          taskCountdownRun();
         }));
         list.querySelectorAll("[data-cpdiscord]").forEach((b) => b.addEventListener("click", async () => {
           const i = Number(b.dataset.cpdiscord);
@@ -9952,6 +10032,22 @@ $$("[data-scroll]").forEach((a) => {
         }));
       }
     }
+    taskScopeRegister("c:" + cp.slug, {
+      onTick: (i, rec, left) => {
+        if (cp.taskState[i] && cp.taskState[i].done) return;
+        const st = list.querySelector('[data-cpstatus="' + i + '"]');
+        if (st) { st.className = "task-status"; st.textContent = "Link opened — verifying in " + Math.ceil(left / 1000) + "s…"; }
+      },
+      onDone: (i, rec) => {
+        const t = cpTasks()[i];
+        if (!t) return;
+        cp.taskState[i] = { done: true, link: rec.url || t.url || "" };
+        const st = list.querySelector('[data-cpstatus="' + i + '"]');
+        if (st) { st.className = "task-status ok"; st.textContent = "✓ Task completed."; }
+        cpPaintTaskClasses();
+        cpRefreshSubmit();
+      }
+    });
     // Restore Discord tasks verified earlier (e.g. after returning from Discord in another tab).
     let _needRebuild = false;
     tasks.forEach((t, i) => {
