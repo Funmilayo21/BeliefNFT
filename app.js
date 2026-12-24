@@ -8018,7 +8018,16 @@ $$("[data-scroll]").forEach((a) => {
     if (hid) hid.value = ids.join(",");
   }
   function cbCollectMentionIds() {
-    const picked = Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean);
+    const box = document.getElementById("cbDiscordMentionList");
+    const boxes = box ? Array.from(box.querySelectorAll(".cb-mention-check")) : [];
+    if (boxes.length) {
+      // Roles are loaded: use what the manager ticked (empty = unticked all).
+      return boxes.filter((cb) => cb.checked).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean).join(",");
+    }
+    // Roles not loaded yet: keep the saved mention roles instead of wiping them.
+    const hid = document.getElementById("cbDiscordMentionRole");
+    if (hid && String(hid.value || "").trim()) return String(hid.value).trim();
+    const picked = [];
     if (picked.length) return picked.join(",");
     // No mention role ticked: tag the roles selected for the campaign (raffle roles).
     try {
@@ -8641,7 +8650,11 @@ $$("[data-scroll]").forEach((a) => {
     };
     try {
       const dp = cbDiscordPayload();
-      if (dp.discordChannelId) Object.assign(campaign, dp);
+      // Save Discord fields (mention roles, role tickets, template) even when no
+      // channel was picked — otherwise mention roles get wiped on every save.
+      if (dp && (dp.discordChannelId || dp.discordGuildId || dp.discordMentionRoleIds || dp.discordRoleTickets || dp.postTemplate)) {
+        Object.assign(campaign, dp);
+      }
     } catch (e) {}
     const btn = document.getElementById("cbSave");
     btn.disabled = true; btn.textContent = "Saving…";
