@@ -6,8 +6,19 @@ const SITE = "https://beliefnft.site";
 
 const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// Link-preview bots (WhatsApp, Discord, X, Telegram, Slack, Facebook...) read the
+// meta tags; real browsers are redirected instantly to the app page.
+const BOT_UA = /whatsapp|discordbot|twitterbot|telegrambot|slackbot|facebookexternalhit|facebot|linkedinbot|embedly|pinterest|redditbot|skypeuripreview|vkshare|w3c_validator|googlebot|bingbot|applebot|curl|wget|python-requests|axios|node-fetch/i;
+const isBot = (req) => BOT_UA.test(String((req.headers && (req.headers["user-agent"] || req.headers["User-Agent"])) || ""));
+
 module.exports = async (req, res) => {
   const slug = String((req.query && req.query.slug) || "").trim();
+  // Humans: instant 302 to the app (no white "Opening…" page).
+  if (!isBot(req)) {
+    res.writeHead(302, { Location: "/#c/" + encodeURIComponent(slug), "Cache-Control": "no-store" });
+    res.end();
+    return;
+  }
   let camp = null;
   try {
     const r = await fetch(ENDPOINT + "?action=listPublicCampaigns&format=json");
@@ -57,8 +68,12 @@ module.exports = async (req, res) => {
 <meta property="og:image:alt" content="${esc(name)}">
 <meta name="twitter:image:alt" content="${esc(name)}">
 <link rel="canonical" href="${esc(url)}">
+<meta http-equiv="refresh" content="0;url=${esc(target)}">
 <script>location.replace(${JSON.stringify(target)});</script>
-</head><body style="font-family:system-ui,sans-serif;padding:24px">
-<p>Opening <a href="${esc(target)}">${esc(name)}</a>…</p>
-</body></html>`);
+</head><body style="margin:0;background:#F6F1E6;color:#121A17;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<div style="max-width:420px;margin:80px auto;padding:0 20px;text-align:center">
+<div style="font-family:Georgia,serif;font-size:26px;font-weight:700">${esc(name)}</div>
+<p style="opacity:.7;font-size:14px;margin:10px 0 18px">Opening the campaign…</p>
+<a href="${esc(target)}" style="display:inline-block;padding:12px 22px;border-radius:100px;background:#121A17;color:#F6F1E6;text-decoration:none;font-weight:600;font-size:14px">Open campaign →</a>
+</div></body></html>`);
 };
