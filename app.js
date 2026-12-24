@@ -8545,6 +8545,7 @@ $$("[data-scroll]").forEach((a) => {
           '<input class="input mono" data-tf="tagCount" type="number" min="1" max="10" step="1" placeholder="Friends to tag" value="' + esc(t.tagCount || 1) + '"' + ((t.type === "tag") ? "" : " hidden") + '>' +
           '<select class="input" data-tf="role" multiple size="4"' + (isDiscord ? "" : " hidden") + '>' + cbRoleOptionsHtml(t.role || "") + '</select>' +
           '<label class="mgr-verify" data-tf="verifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" data-tf="verify"' + (t.verify === false ? "" : " checked") + '> Verify</label>' +
+          '<span class="copy-hint" data-tf="extnote"' + (isDiscord && t.external ? "" : " hidden") + ' style="margin:0">Other server — anyone who joins can verify (no role needed)</span>' +
           '<span class="tlabel-auto" data-tf="label">' + esc(autoTaskLabel(t.type || "follow", t.url || "", t.tagCount || 1, { role: t.role || "" })) + '</span>' +
           '<button class="btn btn-ghost btn-sm" type="button" data-tremove="' + i + '" aria-label="Remove task">✕</button>' +
         '</div>';
@@ -8581,9 +8582,42 @@ $$("[data-scroll]").forEach((a) => {
           });
         }
       }
+      // Discord task pointing to ANOTHER server (invite link that isn't the campaign's
+      // server): joining is enough — no role gate unless the manager picks one.
+      if (type === "discord" && urlEl) cbCheckDiscordTaskInvite(row);
       const lab = row.querySelector('[data-tf="label"]');
       if (lab) lab.textContent = autoTaskLabel(type, url, tc ? tc.value : 1, { role: cbRoleValue(roleEl) });
     };
+    // Resolve the invite link and compare with the campaign's Discord server.
+    function cbCheckDiscordTaskInvite(row) {
+      const urlEl = row.querySelector('[data-tf="url"]');
+      const roleEl = row.querySelector('[data-tf="role"]');
+      const vwrap = row.querySelector('[data-tf="verifywrap"]');
+      const note = row.querySelector('[data-tf="extnote"]');
+      if (!urlEl) return;
+      const url = String(urlEl.value || "").trim();
+      const isInvite = /discord\.(gg|com\/invite|app\.com\/invite)/i.test(url);
+      if (!isInvite) { row.dataset.extGuild = ""; row.dataset.external = ""; if (note) note.hidden = true; if (roleEl) roleEl.hidden = false; if (vwrap) vwrap.hidden = false; return; }
+      const ck = url;
+      if (row.dataset.extChecked === ck) return;
+      row.dataset.extChecked = ck;
+      const myGuild = (function () {
+        const sel = document.getElementById("cbDiscordGuild");
+        const g = (sel && sel.value) || "";
+        if (/^[0-9]{5,25}$/.test(g)) return g;
+        const ed = mgrState.editing || {};
+        return /^[0-9]{5,25}$/.test(String(ed.discordGuildId || "")) ? String(ed.discordGuildId) : "";
+      })();
+      (window.__mgrApi || function () { return Promise.resolve({ ok: false }); })({ action: "discordInviteInfo", url: url }).then(function (r) {
+        if (!r || !r.ok || !r.guildId) return;
+        const external = myGuild && String(r.guildId) !== String(myGuild);
+        row.dataset.extGuild = String(r.guildId);
+        row.dataset.external = external ? "1" : "";
+        if (note) note.hidden = !external;
+        if (roleEl) { roleEl.hidden = !!external; if (external) { Array.from(roleEl.options).forEach((o) => { o.selected = false; }); } }
+        if (vwrap) { vwrap.hidden = !!external; }
+      }).catch(function () {});
+    }
     wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
       row.querySelectorAll("select,input").forEach((el) => {
         el.addEventListener("input", () => refresh(row));
@@ -8607,7 +8641,12 @@ $$("[data-scroll]").forEach((a) => {
       const prev = prevList[i] || {};
       const t = { id: prev.id || ("task-" + (i + 1)), label: autoTaskLabel(type, url, tagCount, { role: role }), url: url, type: type };
       if (type === "tag") t.tagCount = tagCount;
-      if (type === "discord") { t.role = role; t.verify = verify; }
+      if (type === "discord") {
+        const ext = row.dataset.external === "1";
+        t.role = ext ? "" : role;
+        t.verify = ext ? true : verify;
+        if (ext && row.dataset.extGuild) t.guildId = row.dataset.extGuild;
+      }
       return t;
     });
     const dao = daoFollowTask();
