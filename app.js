@@ -2873,8 +2873,9 @@ $$("[data-scroll]").forEach((a) => {
         // Discord task: Connect Discord verifies server membership + required role.
         const discordVerify = isDiscord && discordOn && t.verify !== false;
         const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
+        const simpleTask = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
         const link = t.url
-          ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" ? ' data-tlinkopen="' + i + '"' : '') + '>' + esc(linkText) +
+          ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" ? ' data-tlinkopen="' + i + '"' : (simpleTask ? ' data-tlinkdone="' + i + '"' : '')) + '>' + esc(linkText) +
             ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
           : "";
         const extInvite = isDiscord && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url);
@@ -2926,6 +2927,18 @@ $$("[data-scroll]").forEach((a) => {
           const st = $('[data-tstatus="' + i + '"]', C.taskList);
           if (st && !st.textContent) { st.className = "task-status"; st.textContent = "Opened on X — comment there, then paste the link to your comment here."; }
         }, 350);
+      });
+    });
+    $$("[data-tlinkdone]", C.taskList).forEach((a) => {
+      a.addEventListener("click", () => {
+        const i = a.dataset.tlinkdone;
+        const task = tasks[i];
+        if (!task) return;
+        taskState[i] = { done: true, link: task.url || "" };
+        const st = $('[data-tstatus="' + i + '"]', C.taskList);
+        if (st) { st.className = "task-status ok"; st.textContent = "✓ Task marked done."; }
+        paintTasks();
+        refreshSubmit();
       });
     });
     $$("[data-tverify]", C.taskList).forEach((btn) => {
@@ -9784,7 +9797,9 @@ $$("[data-scroll]").forEach((a) => {
           // AND has the required role before the task can be marked done.
           const discordVerify = isDiscord && t.verify !== false && (BeliefDiscord.configured() || (!!(cp.camp && cp.camp.discordGuildId) && BeliefDiscord.oauthConfigured()));
           const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : t.type === "tag" ? "Open post" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
-          const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" || t.type === "tag" ? ' data-cplinkopen="' + i + '"' : '') + '>' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "";
+          const simpleTask = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
+          const linkAttr = (t.type === "comment" || t.type === "tag") ? ' data-cplinkopen="' + i + '"' : (simpleTask ? ' data-cplinkdone="' + i + '"' : '');
+          const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + linkAttr + '>' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "";
           const extInvite = isDiscord && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url);
           const hint = isDiscord
             ? (discordVerify
@@ -9796,11 +9811,11 @@ $$("[data-scroll]").forEach((a) => {
               ? "Write a post tagging " + (t.tagCount || 1) + " friend" + ((t.tagCount || 1) === 1 ? "" : "s") + " (not yourself). Paste your post link and the tagged @handles below, then press Verify."
               : t.type === "comment"
                 ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
-                : t.type === "follow" ? "Open the link and follow, then tick Done."
-                : t.type === "like" ? "Open the link and like the post, then tick Done."
-                : t.type === "repost" ? "Open the link and repost it, then tick Done."
-                : t.type === "telegram" ? "Open the link and join the Telegram channel/group, then tick Done."
-                : "Complete this task, then tick Done.";
+                : t.type === "follow" ? "Click “Follow on X” and follow — the task is marked ✓ as soon as you open it."
+                : t.type === "like" ? "Click “Like on X” and like the post — the task is marked ✓ as soon as you open it."
+                : t.type === "repost" ? "Click “Repost on X” and repost it — the task is marked ✓ as soon as you open it."
+                : t.type === "telegram" ? "Click “Join Telegram” and join — the task is marked ✓ as soon as you open it."
+                : "Open the link to complete this task — it is marked ✓ as soon as you open it.";
           let verifyBlock;
           if (discordVerify) {
             verifyBlock = '<div class="row" style="margin-top:10px"><button class="btn btn-dark btn-sm" type="button" data-cpdiscord="' + i + '">Connect Discord</button></div>' +
@@ -9847,6 +9862,18 @@ $$("[data-scroll]").forEach((a) => {
             const st = list.querySelector('[data-cpstatus="' + i + '"]');
             if (st && !st.textContent) { st.className = "task-status"; st.textContent = "Opened on X — comment there, then paste the link to your comment here."; }
           }, 350);
+        }));
+        // Simple tasks (follow / like / repost / telegram / other): clicking the task
+        // link marks the task as done (✓). It stays ticked; the visitor can untick it.
+        list.querySelectorAll("[data-cplinkdone]").forEach((a) => a.addEventListener("click", () => {
+          const i = Number(a.dataset.cplinkdone);
+          const t = tasks[i];
+          if (!t) return;
+          cp.taskState[i] = { done: true, link: t.url || "" };
+          const st = list.querySelector('[data-cpstatus="' + i + '"]');
+          if (st) { st.className = "task-status ok"; st.textContent = "✓ Task marked done."; }
+          cpPaintTaskClasses();
+          cpRefreshSubmit();
         }));
         list.querySelectorAll("[data-cpdiscord]").forEach((b) => b.addEventListener("click", async () => {
           const i = Number(b.dataset.cpdiscord);
