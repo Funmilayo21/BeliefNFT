@@ -8127,6 +8127,22 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     } catch (e) {
       mgrMsg("mgrMsg", (e && e.message) || "Couldn’t load your campaigns.");
     }
+    // After a reload: if an unsaved builder draft exists, open it straight away.
+    try {
+      const draft = cbDraft.read();
+      if (draft && cbDraft.hasContent(draft) && !window.__cbDraftAutoOpened) {
+        window.__cbDraftAutoOpened = true;
+        const bv = document.getElementById("mgrBuilderView");
+        if (!bv || bv.hidden) {
+          let camp = null;
+          if (draft.editingId) {
+            const list = mgrState.campaigns || [];
+            for (let i = 0; i < list.length; i++) if (String(list[i].id) === String(draft.editingId)) { camp = list[i]; break; }
+          }
+          if (!draft.editingId || camp) openBuilder(camp);
+        }
+      }
+    } catch (eD) {}
   }
   function renderCampaignList() {
     const wrap = document.getElementById("mgrList");
@@ -8206,12 +8222,82 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     const pad = (n) => String(n).padStart(2, "0");
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
   }
+  /* Campaign builder draft: everything typed in the builder (fields + tasks) is
+     kept in this browser as a draft, so a reload or leaving the page never loses
+     it. Reopening the manager restores the draft and continues where you left off. */
+  const K_CB_DRAFT = "belief_mgr_cb_draft_v1";
+  const cbDraft = {
+    timer: null,
+    read() { try { const o = JSON.parse(localStorage.getItem(K_CB_DRAFT) || "null"); return (o && typeof o === "object") ? o : null; } catch (e) { return null; } },
+    clear() { try { localStorage.removeItem(K_CB_DRAFT); } catch (e) {} },
+    snapshot() {
+      const wrap = document.getElementById("mgrBuilderView");
+      if (!wrap) return null;
+      const fields = {};
+      wrap.querySelectorAll("input[id],select[id],textarea[id]").forEach((el) => {
+        if (el.type === "file" || el.type === "hidden") return;
+        fields[el.id] = el.type === "checkbox" ? !!el.checked : el.value;
+      });
+      return { editingId: (mgrState.editing && mgrState.editing.id) || "", fields: fields, tasks: (mgrState.tasks || []).map((t) => Object.assign({}, t)), at: Date.now() };
+    },
+    hasContent(snap) {
+      const f = (snap && snap.fields) || {};
+      if ((f.cbName || "").trim() || (f.cbDesc || "").trim() || (f.cbSlug || "").trim() || (f.cbLogo || "").trim() || (f.cbX || "").trim()) return true;
+      const ts = (snap && snap.tasks) || [];
+      for (let i = 0; i < ts.length; i++) {
+        if (ts[i].id === "task-dao-follow") continue;
+        if ((ts[i].label || "").trim() || (ts[i].url || "").trim()) return true;
+      }
+      return false;
+    },
+    saveNow() {
+      const wrap = document.getElementById("mgrBuilderView");
+      if (!wrap || wrap.hidden || !document.getElementById("cbName")) return;
+      try { collectBuilderTasks(); } catch (e) {}
+      const snap = this.snapshot();
+      if (!snap || !this.hasContent(snap)) return;
+      try { localStorage.setItem(K_CB_DRAFT, JSON.stringify(snap)); } catch (e) {}
+    },
+    schedule() { clearTimeout(this.timer); this.timer = setTimeout(() => this.saveNow(), 350); },
+    apply(snap) {
+      if (!snap) return;
+      const wrap = document.getElementById("mgrBuilderView");
+      if (!wrap) return;
+      const f = snap.fields || {};
+      Object.keys(f).forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el || el.type === "file" || el.type === "hidden") return;
+        if (el.type === "checkbox") el.checked = !!f[id];
+        else el.value = f[id];
+      });
+      if (Array.isArray(snap.tasks)) mgrState.tasks = snap.tasks.map((t) => Object.assign({}, t));
+      try { renderBuilderTasks(); } catch (e) {}
+      // refresh dependent UI (logo preview, chain hint, end-date custom field, discord rows)
+      const lg = document.getElementById("cbLogo");
+      const prev = wrap.querySelector(".logo-prev");
+      if (lg && prev) { if (lg.value) { prev.src = lg.value; prev.hidden = false; } else { prev.hidden = true; } }
+      const rc = document.getElementById("cbReqChain");
+      if (rc) { try { rc.dispatchEvent(new Event("change")); } catch (e2) {} }
+      const ep = document.getElementById("cbEndPreset");
+      if (ep) { try { ep.dispatchEvent(new Event("change")); } catch (e3) {} }
+      const msg = document.getElementById("cbMsg");
+      if (msg) { msg.className = "msg show warn"; msg.textContent = "Draft restored — continue where you left off, then save the campaign."; }
+    }
+  };
+  window.__cbDraft = cbDraft;
+
   function openBuilder(c) {
     mgrState.editing = c || null;
     mgrState.tasks = c && Array.isArray(c.tasks) ? c.tasks.map((t) => Object.assign({}, t)) : [];
     window.__mgrPostText = "";
+    const draft = cbDraft.read();
+    const editId = (c && c.id) || "";
+    // A draft belongs to one builder: the same campaign being edited, or a new campaign.
+    const useDraft = !!(draft && String(draft.editingId || "") === String(editId) && cbDraft.hasContent(draft));
+    if (draft && !useDraft) cbDraft.clear();
     renderBuilder();
     showMgrView("builder");
+    if (useDraft) cbDraft.apply(draft);
     // Preload the write-up so "Post to X" can open X instantly (no async before the click).
     if (c && c.id && window.__mgrApi) {
       window.__mgrApi({ action: "managerCampaignPostText", campaignId: c.id }).then(function (r) {
@@ -8356,9 +8442,20 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       mgrState.tasks.push({ id: "task-" + Date.now(), label: "", url: "", type: "follow" });
       renderBuilderTasks();
     });
-    document.getElementById("mgrBackList").addEventListener("click", () => { showMgrView("list"); mgrLoadCampaigns(); });
-    document.getElementById("cbCancel").addEventListener("click", () => { showMgrView("list"); mgrLoadCampaigns(); });
+    document.getElementById("mgrBackList").addEventListener("click", () => { cbDraft.saveNow(); showMgrView("list"); mgrLoadCampaigns(); });
+    document.getElementById("cbCancel").addEventListener("click", () => { cbDraft.saveNow(); showMgrView("list"); mgrLoadCampaigns(); });
     document.getElementById("cbSave").addEventListener("click", saveBuilder);
+    // Autosave the draft as the manager types or changes anything.
+    const _bw = document.getElementById("mgrBuilderView");
+    if (_bw && !_bw.__draftBound) {
+      _bw.__draftBound = true;
+      _bw.addEventListener("input", () => cbDraft.schedule(), true);
+      _bw.addEventListener("change", () => cbDraft.schedule(), true);
+      _bw.addEventListener("click", (e) => {
+        const t = e.target;
+        if (t && t.closest && t.closest("#cbAddTask, [data-cb-remove-task], [data-cb-rm], [data-cb-task-up], [data-cb-task-down]")) setTimeout(() => cbDraft.saveNow(), 0);
+      }, true);
+    }
   }
   let _cbGuilds = [];
   let _cbChannels = [];
@@ -9144,6 +9241,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     try {
       const r = await mgrApi({ action: "saveCampaign", campaign: JSON.stringify(campaign) });
       if (r && r.ok) {
+        cbDraft.clear();
         mgrState.campaigns = mgrState.campaigns || [];
         // Use the saved campaign from the response right away (no waiting for a second list call).
         if (r.campaign && r.campaign.id) {
