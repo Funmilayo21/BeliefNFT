@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261223-71">
-<link rel="stylesheet" href="theme.css?v=20261225-3">
+<link rel="stylesheet" href="theme.css?v=20261225-6">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -204,31 +204,41 @@
   </div>
 </div>
 <div class="view" id="view-home">
-<!-- ===================== HERO ===================== -->
-<header class="hero">
-  <div class="hero-bg" aria-hidden="true">
-    <img id="reelPoster" src="img-2.jpeg" alt="">
-    <video id="reelVideo" autoplay loop muted playsinline preload="auto"></video>
-  </div>
-  <div class="wrap hero-in">
-    <div class="hero-copy">
+
+<!-- ===================== HERO (Design 4 · clean SaaS) ===================== -->
+<header class="hero hv4">
+  <div class="hv4-glow" aria-hidden="true"></div>
+  <div class="wrap hv4-in">
+    <div class="hv4-copy">
       <span class="eyebrow">2,222 pieces · Robinhood Chain</span>
-      <h1>Belief<br><em>made visible.</em></h1>
-      <p class="hero-tag">A story of faith, identity, unity &amp; coexistence — one hand-inked face at a time.</p>
-      <div class="hero-actions">
+      <h1>Claim your <em>spot.</em></h1>
+      <p class="hv4-lede">A story of faith, identity, unity &amp; coexistence — one hand-inked face at a time. Paste your wallet address to verify your BELIEF NFTs — <b>no wallet connection needed, nothing is signed</b>.</p>
+      <div class="hv4-actions">
         <a class="btn btn-sienna btn-lg" href="#claim">
           Claim your spot
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
         <a class="btn btn-ghost btn-lg" href="#gallery">View gallery</a>
       </div>
-      <div class="hero-market">
-        <span><i></i>Robinhood Chain · free mint</span>
-        <span><i></i>Holders verify on-chain</span>
-        <span><i></i>Staking live</span>
-        <span><i></i>Flip &amp; Swap live</span>
+      <div class="hv4-chips">
+        <span class="chip-tag ok"><i></i>Free mint · gas only</span>
+        <span class="chip-tag"><i></i>Verify on-chain</span>
+        <span class="chip-tag"><i></i>Staking live</span>
+        <span class="chip-tag"><i></i>Flip &amp; Swap live</span>
       </div>
     </div>
+
+    <div class="hv4-art" aria-hidden="true">
+      <div class="hv4-card hv4-c1"><img src="art-1.jpeg" alt=""><span class="hv4-tier legendary">Legendary</span></div>
+      <div class="hv4-card hv4-c2"><img src="art-2.jpeg" alt=""><span class="hv4-tier legendary">Legendary</span></div>
+      <div class="hv4-card hv4-c3"><img src="art-3.jpeg" alt=""><span class="hv4-tier rare">Rare</span></div>
+      <div class="hv4-float hv4-f1"><b id="statSupplyHero">2,222</b><span>pieces</span></div>
+      <div class="hv4-float hv4-f2"><b>4,663</b><span>chain ID</span></div>
+    </div>
+  </div>
+  <div class="hv4-media" hidden>
+    <img id="reelPoster" src="img-2.jpeg" alt="">
+    <video id="reelVideo" autoplay loop muted playsinline preload="auto"></video>
   </div>
 </header>
 
@@ -250,8 +260,65 @@
   <div class="marquee-track" id="mq"></div>
 </div>
 
+<!-- ===================== HOW IT WORKS (stepper) ===================== -->
+<section class="sec hv4-how" id="how">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div>
+        <span class="eyebrow">How claiming works</span>
+        <h2 style="margin-top:10px">Three steps to your spot.</h2>
+      </div>
+      <p class="hv4-how-sub">No forms, no email, no signature. Your wallet address is the proof.</p>
+    </div>
+    <div class="hv4-steps">
+      <div class="hv4-step rv">
+        <span class="hv4-step-n">1</span>
+        <div><h4>Verify wallet</h4><p>Paste your 0x… or Solana address — we read your BELIEF balance straight from the chain.</p></div>
+      </div>
+      <div class="hv4-step rv">
+        <span class="hv4-step-n">2</span>
+        <div><h4>Complete tasks</h4><p>Follow, like, repost and comment on X. Tasks tick themselves once you've done them.</p></div>
+      </div>
+      <div class="hv4-step rv">
+        <span class="hv4-step-n">3</span>
+        <div><h4>Seal claim</h4><p>Enter your X handle and submit. Your tier, wallet and handle are recorded.</p></div>
+      </div>
+      <div class="hv4-step rv">
+        <span class="hv4-step-n">4</span>
+        <div><h4>Get picked</h4><p>The manager approves winners when the campaign ends — check your status any time.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== LIVE PROJECTS + CAMPAIGNS ===================== -->
+<section class="sec claimband hv4-live" id="holders">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div>
+        <span class="eyebrow">Live projects</span>
+        <h2 style="margin-top:10px">Hold BELIEF. Claim your spot.</h2>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="#claim">Open claim page →</a>
+    </div>
+    <p class="lede" style="max-width:62ch;margin:0 0 22px">
+      These projects are open for holder claims right now. Tap a project to paste your wallet address and claim your spot — each project has its own NFT requirements for FCFS and guaranteed (GTD) spots.
+    </p>
+    <div class="home-projects" id="homeProjects"><span class="token-empty">Loading live projects…</span></div>
+
+    <div class="sec-head rv" style="margin-top:44px">
+      <div>
+        <span class="eyebrow">Community campaigns</span>
+        <h2 style="margin-top:10px">Live campaigns.</h2>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="#campaigns">See all campaigns</a>
+    </div>
+    <div class="camp-list" id="homeCampaigns"><span class="token-empty">Loading live campaigns…</span></div>
+  </div>
+</section>
+
 <!-- ===================== PROJECT ===================== -->
-<section class="sec" id="project">
+<section class="sec hv4-about" id="project">
   <div class="wrap split">
     <div class="rv">
       <span class="eyebrow">The project</span>
@@ -267,7 +334,7 @@
       </p>
     </div>
     <div class="rv">
-      <dl class="spec">
+      <dl class="spec hv4-spec">
         <div class="spec-row"><dt>Collection</dt><dd>BELIEF</dd></div>
         <div class="spec-row"><dt>Supply</dt><dd>2,222 · fixed</dd></div>
         <div class="spec-row"><dt>Format</dt><dd>Layer-based PFP</dd></div>
@@ -281,83 +348,36 @@
   </div>
 </section>
 
-<hr class="rule">
-
-<!-- ===================== LIVE PROJECTS ===================== -->
-<section class="sec claimband" id="holders">
-  <div class="wrap">
-    <div class="rv">
-      <span class="eyebrow">Live projects</span>
-      <h2>Hold BELIEF. Claim your spot.</h2>
-      <p class="lede" style="max-width:62ch;margin-top:16px">
-        These projects are open for holder claims right now. Tap a project to verify your wallet and claim your spot — each project has its own NFT requirements for FCFS and guaranteed (GTD) spots.
-      </p>
-    </div>
-
-    <div class="home-projects" id="homeProjects"><span class="token-empty">Loading live projects…</span></div>
-
-    <div class="home-camps-head rv" style="margin-top:34px">
-      <div>
-        <span class="eyebrow">Community campaigns</span>
-        <h3 style="margin-top:8px">Live campaigns from the community.</h3>
-      </div>
-      <a class="btn btn-ghost btn-sm" href="#campaigns">See all campaigns</a>
-    </div>
-    <div class="camp-list" id="homeCampaigns"><span class="token-empty">Loading live campaigns…</span></div>
-
-  </div>
-</section>
-
 <!-- ===================== GALLERY ===================== -->
-<section class="sec gallery" id="gallery">
+<section class="sec gallery hv4-gallery" id="gallery">
   <div class="wrap">
     <div class="sec-head rv">
-      <span class="eyebrow" style="color:var(--gold-soft)">Gallery</span>
-      <h2 style="margin-top:14px">A first look.</h2>
+      <div>
+        <span class="eyebrow">Gallery</span>
+        <h2 style="margin-top:10px">A first look.</h2>
+      </div>
       <p><span id="galCount">Six</span> pieces from the collection. No two faces alike.</p>
     </div>
     <div class="gal-grid" id="galleryGrid"></div>
   </div>
 </section>
 
-<!-- ===================== CLAIM CTA ===================== -->
-<section class="wl" id="how">
+<!-- ===================== CTA + FAQ ===================== -->
+<section class="wl hv4-cta-sec" id="faqwrap">
   <div class="wrap">
-    <div class="wl-head rv">
-      <span class="eyebrow">How claiming works</span>
-      <h2>Three steps to your spot.</h2>
-      <p>No forms, no email, no signature. Your wallet is the proof.</p>
-    </div>
-
-    <div class="how">
-      <div class="how-step rv">
-        <div class="n">01</div>
-        <h3>Verify your wallet</h3>
-        <p>Paste your wallet address or connect it. The site reads your BELIEF balance straight from Robinhood Chain.</p>
+    <div class="hv4-cta rv">
+      <div>
+        <span class="eyebrow">Ready?</span>
+        <h2 style="margin-top:10px">Your spot is waiting.</h2>
+        <p class="hv4-cta-sub">Paste your wallet address, finish the tasks, seal your claim.</p>
       </div>
-      <div class="how-step rv">
-        <div class="n">02</div>
-        <h3>Complete the tasks</h3>
-        <p>Once verified, the holder tasks unlock — follow, like, repost and comment from your X account, then confirm each one.</p>
-      </div>
-      <div class="how-step rv">
-        <div class="n">03</div>
-        <h3>Seal your spot</h3>
-        <p>Enter your X handle and submit. Your tier, wallet and handle are recorded for the snapshot.</p>
+      <div class="hv4-cta-btns">
+        <a class="btn btn-sienna btn-lg" href="#claim">Claim your spot</a>
+        <a class="btn btn-ghost btn-lg" href="#stake">Stake BELIEF</a>
       </div>
     </div>
 
-    <div class="wl-cta rv">
-      <a class="btn btn-ghost btn-lg" href="#holders">
-        See live projects
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
-      <a class="btn btn-ghost btn-lg" href="#stake">Stake BELIEF</a>
-      <div class="wl-cta-note">Free mint on Robinhood Chain · verified holders mint first</div>
-    </div>
-
-    <!-- FAQ -->
-    <div class="faq" id="faq">
+    <div class="faq hv4-faq" id="faq">
       <details>
         <summary>Which chain does BELIEF mint on?</summary>
         <p>Robinhood Chain (chain ID 4663) — a low-fee EVM network. Because it is EVM-compatible, any standard 0x wallet address works: MetaMask, Rabby, Trust Wallet, a hardware wallet, or any other EVM-compatible wallet.</p>
@@ -368,11 +388,15 @@
       </details>
       <details>
         <summary>Who can claim a spot?</summary>
-        <p>Anyone holding BELIEF NFTs. Each live project sets its own requirement for an FCFS spot and a GTD spot — you’ll see the exact numbers on the project card. If a project’s GTD spots are full, holders who qualify for GTD can still claim an FCFS spot while one is open. Staked BELIEF earns points that can also qualify you. The claim page reads your live balance from the BELIEF contract — no signature needed.</p>
+        <p>Anyone holding BELIEF NFTs. Each live project sets its own requirement for an FCFS spot and a GTD spot — you’ll see the exact numbers on the project card. If a project’s GTD spots are full, holders who qualify for GTD can still claim an FCFS spot if one is open.</p>
+      </details>
+      <details>
+        <summary>Do I need to connect a wallet?</summary>
+        <p>No. For claims you simply paste your wallet address — we read the chain directly, nothing is signed and no gas is spent. You only connect a wallet for staking, flipping and swapping, which send transactions.</p>
       </details>
       <details>
         <summary>Do I need to follow and like before claiming?</summary>
-        <p>The claim page unlocks the task list only after your wallet is verified. Tick each task off as you complete it on X. Handles that didn’t complete the tasks are removed before the snapshot.</p>
+        <p>The claim page unlocks the task list only after your wallet is verified. Complete each task on X — the task ticks itself after you open the link and come back. Handles that didn’t complete the tasks are removed before the snapshot.</p>
       </details>
       <details>
         <summary>Will I be asked for my seed phrase or to “validate” my wallet?</summary>
@@ -380,17 +404,17 @@
       </details>
       <details>
         <summary>Can I stake my BELIEF NFTs?</summary>
-        <p>Yes — staking is live. Open the <a href="#stake" style="color:var(--sienna-deep);font-weight:600">staking page</a>, connect your wallet, pick your token IDs and stake. Every staked BELIEF earns points every day, and you can unstake any time.</p>
+        <p>Yes — staking is live. Open the <a href="#stake" style="color:var(--lime-ink);font-weight:700">staking page</a>, connect your wallet, pick your token IDs and stake. Every staked BELIEF earns points every day, and you can unstake any time.</p>
       </details>
       <details>
         <summary>One entry per wallet?</summary>
-        <p>One claim per wallet per project. Duplicate submissions for the same project are blocked.</p>
+        <p>One claim per wallet per project, and one claim per device. Duplicate submissions are blocked.</p>
       </details>
     </div>
   </div>
 </section>
 
-<section class="sec" id="homeNews">
+<section class="sec hv4-news" id="homeNews">
   <div class="wrap">
     <div class="sec-head">
       <div>
@@ -1703,7 +1727,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261225-116"></script>
+<script src="app.js?v=20261225-118"></script>
 <script src="sw-init.js?v=20261223-71"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">

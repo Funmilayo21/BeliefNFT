@@ -301,6 +301,52 @@ const CONFIG = {
 };
 
 /* ==========================================================
+   Desktop menu drawer (desktop only). Opens from the hamburger
+   button in the nav; closes on link click, backdrop, Esc or route change.
+   ========================================================== */
+(function navDrawerInit() {
+  function wire() {
+    var btn = document.getElementById("navBurgerBtn");
+    var drawer = document.getElementById("navDrawer");
+    if (!btn || !drawer || btn.__drawerBound) return;
+    btn.__drawerBound = true;
+    function open() {
+      drawer.classList.add("open");
+      drawer.setAttribute("aria-hidden", "false");
+      btn.setAttribute("aria-expanded", "true");
+      document.body.classList.add("drawer-open");
+    }
+    function close() {
+      drawer.classList.remove("open");
+      drawer.setAttribute("aria-hidden", "true");
+      btn.setAttribute("aria-expanded", "false");
+      document.body.classList.remove("drawer-open");
+    }
+    window.__navDrawerClose = close;
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (drawer.classList.contains("open")) close(); else open();
+    });
+    drawer.querySelectorAll("[data-drawer-close]").forEach(function (el) { el.addEventListener("click", close); });
+    drawer.querySelectorAll("[data-drawer-link]").forEach(function (a) { a.addEventListener("click", function () { setTimeout(close, 60); }); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && drawer.classList.contains("open")) close(); });
+    // highlight the current page link
+    function markActive() {
+      var r = (window.currentRoute || "home");
+      drawer.querySelectorAll("[data-drawer-link]").forEach(function (a) {
+        var id = (a.getAttribute("href") || "").replace(/^#/, "");
+        a.classList.toggle("on", id === r || (r === "campaign" && id === "campaigns"));
+      });
+    }
+    var mo = new MutationObserver(function () { if (drawer.classList.contains("open")) markActive(); });
+    markActive();
+    window.__navDrawerMark = markActive;
+  }
+  document.addEventListener("DOMContentLoaded", wire);
+  if (document.readyState !== "loading") wire();
+})();
+
+/* ==========================================================
    Accent colour switcher — visitors can change the site's accent
    colour (lime, sienna/brown, gold, cyan, violet, rose, sky, mint).
    The choice is saved in this browser.
@@ -2143,22 +2189,15 @@ function beliefSweep() {
     const el = document.createElement("div");
     el.className = "belief-sweep";
     document.body.appendChild(el);
-    setTimeout(() => { try { el.remove(); } catch (e) {} }, 700);
+    setTimeout(() => { try { el.remove(); } catch (e) {} }, 460);
   } catch (e) {}
 }
 function paintRoute(route) {
   const _prev = window.__lastPaintedRoute || "";
   if (_prev && _prev !== route) {
+    try { if (window.__navDrawerClose) window.__navDrawerClose(); } catch (eD) {}
+    try { if (window.__navDrawerMark) window.__navDrawerMark(); } catch (eM) {}
     try { beliefSweep(); } catch (e) {}
-    if (typeof document.startViewTransition === "function" && !reduceMotion && !window.__vtActive) {
-      try {
-        window.__vtActive = true;
-        const vt = document.startViewTransition(() => { paintRouteInner(route); });
-        const clear = () => { window.__vtActive = false; };
-        if (vt && vt.finished && vt.finished.then) vt.finished.then(clear, clear); else setTimeout(clear, 450);
-        return;
-      } catch (e2) { window.__vtActive = false; }
-    }
   }
   paintRouteInner(route);
 }
