@@ -142,6 +142,13 @@
     + '.f3d-wallet .fl-wallet-warn{color:#FF9B8A;font-size:11.5px}'
     + '.f3d-wallet .fl-pill{background:rgba(18,183,106,.2);border:1px solid rgba(43,224,122,.5);color:#B8FFD8;border-radius:999px;padding:6px 12px;font-family:var(--mono);font-size:12px}'
     + '.f3d-wallet #flConnectBtn{background:linear-gradient(180deg,#2BE07A,#12A85E)!important;color:#04170E!important;border:0!important;border-radius:999px!important;padding:8px 18px!important;font-weight:900!important;box-shadow:0 10px 22px -12px rgba(43,224,122,.9)}'
+    + '.f3d-prizes{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px;margin-top:14px;position:relative;z-index:3}'
+    + '.f3d-prizes-t{width:100%;text-align:center;font-family:var(--body);font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--f-mut);margin-bottom:2px}'
+    + '.f3d-pz{display:inline-flex;flex-direction:column;align-items:center;gap:1px;padding:5px 11px;border-radius:999px;border:1px solid rgba(245,197,66,.35);background:rgba(0,0,0,.28);color:#FFE9A8;font-family:var(--body);font-weight:800;font-size:11.5px;white-space:nowrap}'
+    + '.f3d-pz small{font-weight:600;font-size:9.5px;color:var(--f-mut);letter-spacing:0}'
+    + '.f3d-pz.nft{background:linear-gradient(180deg,#1A5E43,#0D3A29);border-color:var(--f-gold);color:#fff}'
+    + '.f3d-pz.nft small{color:#BFE9D2}'
+    + '.f3d-pz.lose{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.16);color:#C9D8CF}'
     + '.f3d-hide{display:none!important}'
     + '.f3d-side #flOwnedList{display:flex;flex-wrap:wrap;gap:6px;max-height:70px;overflow:auto;justify-content:center}'
     + '@media(max-width:760px){'
@@ -822,6 +829,11 @@
       + '  <div class="f3d-title"><h3>Choose Your <em>Game</em></h3><p>Pick a game and start playing!</p></div>'
       + '  <div class="f3d-gate" id="f3dGate"><span>Connect your wallet to play the games</span><button type="button" id="f3dGateBtn">Connect Wallet</button></div>'
       + '  <div class="f3d-cards">' + pickCard("coin") + pickCard("box") + pickCard("wheel") + pickCard("cards") + '</div>'
+      + '  <div class="f3d-prizes"><span class="f3d-prizes-t">What you can win</span>'
+      + '    <span class="f3d-pz nft">NFT <small>a BELIEF NFT from the vault</small></span>'
+      + '    <span class="f3d-pz">+3 pts</span><span class="f3d-pz">+6 pts</span><span class="f3d-pz">+9 pts</span><span class="f3d-pz">+12 pts</span><span class="f3d-pz">+15 pts</span>'
+      + '    <span class="f3d-pz lose">Lose <small>your NFT goes to the treasury</small></span>'
+      + '  </div>'
       + '</div>'
       + '<div class="f3d-panel f3d-game" id="f3dGame">'
       + '  <div class="f3d-bar">'
@@ -886,10 +898,10 @@
       var _btn = document.getElementById("flConnectBtn");
       if (_btn) new MutationObserver(function () { if (walletConnected()) gateNote(false); }).observe(_btn, { attributes: true, attributeFilter: ["hidden", "style", "disabled"], childList: true, subtree: true });
     } catch (e) {}
-    window.__beliefFlip3D = { open: openGame, back: backToPick, close: function () { if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; var d = $("f3d"); if (d) d.style.display = "none"; } };
+    window.__beliefFlip3D = { open: openGame, back: backToPick, close: backToPick };
   }
 
   document.addEventListener("DOMContentLoaded", build);
   if (document.readyState !== "loading") build();
-  window.addEventListener("hashchange", function () { setTimeout(function () { var d = $("f3d"); if (d && d.style.display === "none") d.style.display = ""; build(); }, 60); });
+  window.addEventListener("hashchange", function () { setTimeout(function () { var d = $("f3d"); if (d) d.style.display = ""; build(); }, 60); });
 })();
