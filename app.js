@@ -2107,6 +2107,7 @@ function paintRoute(route) {
   if (route === "campaigns" && window.__campaignsOnShow) window.__campaignsOnShow();
   if (route === "announcements" && window.__announcementsOnShow) window.__announcementsOnShow();
   if (route === "home" && window.__homeNewsLoad) window.__homeNewsLoad();
+  if (route === "home" && window.__homeCampaignsRefresh) window.__homeCampaignsRefresh();
   if (route === "manager" && window.__managerOnShow) window.__managerOnShow();
   if (route === "campaign" && window.__campaignOnShow) window.__campaignOnShow(campaignSlugFromHash());
   if (route === "activity" && window.__activityOnShow) window.__activityOnShow();
@@ -11048,21 +11049,33 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     if (!_campAll.length) { wrap.innerHTML = emptyHtml || '<span class="token-empty">No campaigns right now — check back soon.</span>'; return; }
     paintCampaignsList();
   }
+  let _homeCampsAll = [];
+  function paintHomeCampaigns() {
+    const wrap = document.getElementById("homeCampaigns");
+    if (!wrap) return;
+    // Homepage shows LIVE campaigns only — an ended campaign disappears the
+    // moment its end time passes (or its status becomes ended).
+    const liveList = _homeCampsAll.filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c));
+    const soonList = _homeCampsAll.filter((c) => String(c.status || "").toLowerCase() === "soon" && !campEnded(c));
+    const list = liveList.concat(soonList).slice(0, 3);
+    if (!list.length) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now — <a href="#manager" style="text-decoration:underline">start one</a>.</span>'; return; }
+    wrap.innerHTML = '<div class="camp-grid">' + list.map(campaignCardHtml).join("") + '</div>';
+  }
   async function loadHomeCampaigns() {
     const wrap = document.getElementById("homeCampaigns");
     if (!wrap) return;
     try {
       const r = await jsonp({ action: "listPublicCampaigns" });
       if (!r || !r.ok) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now.</span>'; return; }
-      const all = (r.campaigns || []).filter((c) => { const st = String(c.status || "").toLowerCase(); return st === "live" || st === "soon" || st === "ended"; });
-      const liveList = all.filter((c) => String(c.status || "").toLowerCase() === "live" && !campEnded(c));
-      const soonList = all.filter((c) => String(c.status || "").toLowerCase() === "soon" && !campEnded(c));
-      const endedList = all.filter((c) => campEnded(c) || String(c.status || "").toLowerCase() === "ended");
-      const list = liveList.concat(soonList, endedList).slice(0, 3);
-      if (!list.length) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now — <a href="#manager" style="text-decoration:underline">start one</a>.</span>'; return; }
-      wrap.innerHTML = '<div class="camp-grid">' + list.map(campaignCardHtml).join("") + '</div>';
+      _homeCampsAll = (r.campaigns || []).filter((c) => { const st = String(c.status || "").toLowerCase(); return st === "live" || st === "soon" || st === "ended"; });
+      paintHomeCampaigns();
     } catch (e) { wrap.innerHTML = '<span class="token-empty">No live campaigns right now.</span>'; }
   }
+  // Re-check the homepage list every 15s and when the tab is shown, so a campaign
+  // drops off as soon as its end time passes while the page is open.
+  setInterval(() => { if (currentRoute === "home" && _homeCampsAll.length) paintHomeCampaigns(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && currentRoute === "home" && _homeCampsAll.length) paintHomeCampaigns(); });
+  window.__homeCampaignsRefresh = loadHomeCampaigns;
   window.__campaignsOnShow = function () {
     loadPublicCampaigns("campaignsList");
   };
