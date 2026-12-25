@@ -369,3 +369,26 @@ a,button{touch-action:manipulation}
 .hv4-gallery .gal-item img,.hv4-gallery img{aspect-ratio:4/5;object-fit:cover;width:100%;display:block}
 /* desktop: hide the mobile bottom bar, the top nav has everything */
 @media(min-width:761px){.bnav{display:none!important}body{padding-bottom:0!important}}
+
+/* ---------- accent colour picker button + popup ---------- */
+.nav-theme{display:inline-flex!important;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 auto;border-radius:999px;border:1px solid rgba(14,26,36,.14);background:#fff;color:var(--ink);cursor:pointer;padding:0;margin-left:2px;position:relative;z-index:3;
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),border-color .18s ease,box-shadow .18s ease}
+.nav-theme:hover{transform:translateY(-1px);border-color:var(--ink);box-shadow:var(--shadow-sm)}
+.nav-theme svg{width:18px;height:18px;display:block;pointer-events:none}
+.nav-theme::after{content:"";position:absolute;right:5px;bottom:5px;width:8px;height:8px;border-radius:50%;background:var(--lime);border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(14,26,36,.12)}
+@media(max-width:760px){
+  .nav .nav-theme,.nav.scrolled .nav-theme{display:inline-flex!important;width:34px;height:34px}
+  .nav .nav-theme svg{width:17px;height:17px}
+}
+.accent-pop{position:fixed;top:78px;right:14px;z-index:260;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-md);padding:14px;width:240px;
+  animation:beliefV4Card .22s cubic-bezier(.2,.8,.2,1) both}
+.accent-pop[hidden]{display:none}
+.accent-pop h5{margin:0 0 10px;font-family:var(--body);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:800}
+.accent-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.accent-sw{width:100%;aspect-ratio:1;border-radius:50%;border:2px solid rgba(14,26,36,.12);cursor:pointer;padding:0;position:relative;
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),border-color .18s ease,box-shadow .18s ease}
+.accent-sw:hover{transform:scale(1.1)}
+.accent-sw.on{border-color:var(--ink);box-shadow:0 0 0 3px rgba(14,26,36,.14)}
+.accent-sw.on::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#0E1A24;font-size:13px;font-weight:800}
+.accent-name{margin-top:10px;font-size:12px;color:var(--ink-soft);text-align:center;font-weight:700}
+@media(max-width:760px){.accent-pop{top:112px;right:10px;width:236px}}
