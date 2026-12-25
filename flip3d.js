@@ -131,6 +131,8 @@
     + '.f3d-dfront span{font-family:var(--body);font-weight:800;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}'
     + '.f3d-dhint{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-family:var(--body);font-weight:700;font-size:12px;color:#B8FFD8;z-index:5}'
     + '@media(max-width:560px){.f3d-domcards{gap:10px}.f3d-dcard{width:92px;height:132px}.f3d-dback b{width:44px;height:44px;font-size:23px}.f3d-dfront b{font-size:26px}}'
+    + '.f3d-gate{display:none;align-items:center;justify-content:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.45);color:#FFE9A8;font-weight:700;font-size:12.5px;position:relative;z-index:3}'
+    + '.f3d-gate button{appearance:none;border:0;background:linear-gradient(180deg,#FFE08A,#E8B230);color:#04170E;border-radius:999px;padding:7px 16px;font-weight:900;font-size:12px;cursor:pointer}'
     + '.f3d-hide{display:none!important}'
     + '.f3d-side #flOwnedList{display:flex;flex-wrap:wrap;gap:6px;max-height:70px;overflow:auto;justify-content:center}'
     + '@media(max-width:760px){'
@@ -154,6 +156,21 @@
 
   function injectCSS() { if (document.getElementById("f3dStyle")) return; var st = document.createElement("style"); st.id = "f3dStyle"; st.textContent = CSS; document.head.appendChild(st); }
   function $(id) { return document.getElementById(id); }
+  function walletConnected() {
+    try {
+      var pill = document.getElementById("flWalletPill");
+      if (pill && !pill.hidden && (pill.textContent || "").trim().length > 0) return true;
+      var nb = document.getElementById("navWalletBtn");
+      if (nb && /0x[0-9a-fA-F]{2,}/.test(nb.textContent || "")) return true;
+    } catch (e) {}
+    return false;
+  }
+  function gateNote(show) {
+    var el = document.getElementById("f3dGate");
+    if (!el) return;
+    el.style.display = show ? "flex" : "none";
+    if (show) { var b = document.getElementById("f3dGateBtn"); if (b) { var c = document.getElementById("flConnectBtn"); b.onclick = function () { if (c) c.click(); }; } }
+  }
   function msg(t, c) { var m = $("f3dMsg"); if (m) { m.className = "f3d-msg" + (c ? " " + c : ""); m.textContent = t || ""; } }
   function busy(b) { S.busy = b; var g = $("f3dGo"); if (g) g.disabled = !!b; document.querySelectorAll(".f3d-side button,.f3d-mbtn").forEach(function (x) { x.disabled = !!b; }); }
 
@@ -304,9 +321,27 @@
       return true;
     } catch (e) { return false; }
   }
-  function resize() { if (!S.renderer) return; var h = $("f3dStage"); if (!h) return; var w = h.clientWidth || 600, hh = h.clientHeight || 320; S.renderer.setSize(w, hh, false); S.camera.aspect = w / hh; S.camera.updateProjectionMatrix(); }
+  function resize() {
+    if (!S.renderer) return;
+    var h = $("f3dStage"); if (!h) return;
+    var w = h.clientWidth, hh = h.clientHeight;
+    if (w < 10 || hh < 10) return;
+    var cv = S.renderer.domElement;
+    var curW = cv.width / (S.renderer.getPixelRatio() || 1), curH = cv.height / (S.renderer.getPixelRatio() || 1);
+    if (Math.abs(curW - w) < 1 && Math.abs(curH - hh) < 1) return;
+    S.renderer.setSize(w, hh, false);
+    S.camera.aspect = w / hh; S.camera.updateProjectionMatrix();
+  }
   function clearStage() { if (S.content) while (S.content.children.length) S.content.remove(S.content.children[S.content.children.length - 1]); if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; }
-  function loop(fn) { var t0 = performance.now(); (function tick(now) { S.raf = requestAnimationFrame(tick); try { fn((now - t0) / 1000); } catch (e) {} if (S.renderer) S.renderer.render(S.scene, S.camera); })(t0); }
+  function loop(fn) {
+    var t0 = performance.now();
+    (function tick(now) {
+      S.raf = requestAnimationFrame(tick);
+      try { resize(); } catch (e) {}
+      try { fn((now - t0) / 1000); } catch (e) {}
+      try { if (S.renderer) S.renderer.render(S.scene, S.camera); } catch (e) {}
+    })(t0);
+  }
 
   /* ---------------- 3D builders ---------------- */
   function buildCoin() {
@@ -439,6 +474,12 @@
   }
 
   function openGame(g) {
+    if (!walletConnected()) {
+      gateNote(true);
+      try { var c0 = document.getElementById("flConnectBtn"); if (c0) { c0.scrollIntoView({ behavior: "smooth", block: "center" }); } } catch (e) {}
+      return;
+    }
+    gateNote(false);
     S.game = g;
     var pick = $("f3dPick"), game = $("f3dGame");
     if (!pick || !game) return;
@@ -471,6 +512,12 @@
       return;
     }
     if (dom) dom.classList.remove("on");
+    var cvsOld = stage.querySelector("canvas"); if (cvsOld) cvsOld.style.display = "";
+    // wait for the fullscreen panel to finish laying out before sizing the renderer
+    requestAnimationFrame(function () { requestAnimationFrame(function () { loadSceneNow(g); }); });
+  }
+  function loadSceneNow(g) {
+    var stage = $("f3dStage"); if (!stage) return;
     ensureThree().then(function () {
       if (!initRenderer(stage)) { var fb = $("f3dFb"); if (fb) fb.classList.add("on"); return; }
       resize(); clearStage();
@@ -533,6 +580,7 @@
 
   function start() {
     if (S.busy) return;
+    if (!walletConnected()) { msg("Connect your wallet to play.", "err"); gateNote(true); return; }
     var g = S.game;
     if (S.mode === "points") {
       var a = $("flAmount"), v = a ? parseInt(a.value, 10) : 0;
@@ -705,6 +753,7 @@
       + '<div class="f3d-panel" id="f3dPick">'
       + '  <div class="f3d-head"><div class="f3d-brand"><i>B</i>BELIEF <em>NFT</em></div><button class="f3d-x" type="button" id="f3dClose" aria-label="Close games">✕</button></div>'
       + '  <div class="f3d-title"><h3>Choose Your <em>Game</em></h3><p>Pick a game and start playing!</p></div>'
+      + '  <div class="f3d-gate" id="f3dGate"><span>Connect your wallet to play the games</span><button type="button" id="f3dGateBtn">Connect Wallet</button></div>'
       + '  <div class="f3d-cards">' + pickCard("coin") + pickCard("box") + pickCard("wheel") + pickCard("cards") + '</div>'
       + '</div>'
       + '<div class="f3d-panel f3d-game" id="f3dGame">'
@@ -752,6 +801,13 @@
     wrap.querySelectorAll("[data-game]").forEach(function (b) { b.onclick = null; b.addEventListener("click", function () { openGame(b.getAttribute("data-game")); }); });
     wireDomCards();
     watch();
+    // keep the gate notice in sync with the wallet connection
+    try {
+      var _pill = document.getElementById("flWalletPill");
+      if (_pill) new MutationObserver(function () { if (walletConnected()) gateNote(false); }).observe(_pill, { attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true, subtree: true });
+      var _btn = document.getElementById("flConnectBtn");
+      if (_btn) new MutationObserver(function () { if (walletConnected()) gateNote(false); }).observe(_btn, { attributes: true, attributeFilter: ["hidden", "style", "disabled"], childList: true, subtree: true });
+    } catch (e) {}
     window.__beliefFlip3D = { open: openGame, back: backToPick, close: function () { if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; var d = $("f3d"); if (d) d.style.display = "none"; } };
   }
 
