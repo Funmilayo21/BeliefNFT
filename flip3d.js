@@ -469,6 +469,38 @@
     S.pickedCard = 1;
     var h = $("f3dCardHint"); if (h) h.textContent = "Tap a card to pick it";
   }
+  /* ---------------- wallet sync (disconnect / switch account) ---------------- */
+  function initWalletSync() {
+    if (window.__f3dWalletSync) return;
+    window.__f3dWalletSync = true;
+    var eth = window.ethereum;
+    S.lastAcct = null;
+    function acct() {
+      try { if (eth && eth.request) return eth.request({ method: "eth_accounts" }).then(function (l) { return (l && l[0]) ? String(l[0]).toLowerCase() : ""; }).catch(function () { return ""; }); } catch (e) {}
+      return Promise.resolve("");
+    }
+    acct().then(function (a0) {
+      S.lastAcct = a0;
+      // wallet already authorised: make sure the flip module is attached to it
+      if (a0) { var pill = $("flWalletPill"); if (!pill || pill.hidden) { var c = $("flConnectBtn"); if (c && !c.hidden) { try { c.click(); } catch (e) {} } } }
+    });
+    function onAccounts(list) {
+      var a1 = (list && list[0]) ? String(list[0]).toLowerCase() : "";
+      if (S.lastAcct === null) { S.lastAcct = a1; return; }
+      if (a1 === S.lastAcct) return;
+      S.lastAcct = a1;
+      // account disconnected or switched -> start clean so the right wallet is shown
+      if (S.busy) return;
+      try { location.reload(); } catch (e) {}
+    }
+    try {
+      if (eth && eth.on) { eth.on("accountsChanged", onAccounts); eth.on("disconnect", function () { onAccounts([]); }); }
+      else if (eth && eth.addListener) { eth.addListener("accountsChanged", onAccounts); }
+    } catch (e) {}
+    window.addEventListener("focus", function () { acct().then(function (a1) { onAccounts(a1 ? [a1] : []); }); });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) acct().then(function (a1) { onAccounts(a1 ? [a1] : []); }); });
+  }
+
   function wireDomCards() {
     document.querySelectorAll(".f3d-dcard").forEach(function (c) {
       c.addEventListener("click", function () {
@@ -554,15 +586,16 @@
   /* ---------------- result detection (existing handlers) ---------------- */
   function readPoints() {
     var m = $("flPointsMsg"); if (!m) return null;
-    var t = (m.textContent || "").trim(); if (!t) return null;
-    if (/couldn|can't|cannot|error|failed|not enough|need|invalid|connect|enter/i.test(t)) return { outcome: "error", text: t };
+    var t = (m.textContent || "").trim(); if (!t || t === (S.prevPtsMsg || "")) return null;
+    if (/couldn|can't|cannot|error|failed|not enough|need|invalid|connect|enter|reject/i.test(t)) return { outcome: "error", text: t };
     if (/won|win|doubled|\+\s*\d+\s*points?/i.test(t)) return { outcome: "win", text: t };
     if (/lost|lose|treasury/i.test(t)) return { outcome: "lose", text: t };
     return null;
   }
   function readNft() {
     var e = $("flNftResult"); if (!e) return null;
-    var t = (e.textContent || "").trim(); if (!t || /ready when you are|pick|choose/i.test(t)) return null;
+    var t = (e.textContent || "").trim();
+    if (!t || t === (S.prevNft || "") || /ready when you are|pick|choose/i.test(t)) return null;
     var pm = /\+\s*(\d+)\s*points?/i.exec(t);
     if (pm) return { outcome: "+" + pm[1], text: t };
     if (e.classList.contains("lose") || /lost/i.test(t)) return { outcome: "lose", text: t };
@@ -587,6 +620,16 @@
   }
   function hideResult() { var e = $("f3dRes"); if (e) { e.className = "f3d-res"; e.innerHTML = ""; } }
 
+  function selectedOwnedToken() {
+    try {
+      var sel = document.querySelector("#flOwnedList .tok.sel, #flOwnedList .sel, #flOwnedList .selected, #flOwnedList [aria-selected='true'], #flOwnedList [data-sel='1']");
+      if (sel) return true;
+      var any = document.querySelector("#flOwnedList .tok, #flOwnedList [data-id], #flOwnedList button");
+      if (!any) return true; // no list rendered yet: let the app show its own message
+      return false;
+    } catch (e) { return true; }
+  }
+  function snapText(id) { var e = $(id); return e ? (e.textContent || "").trim() : ""; }
   function start() {
     if (S.busy) return;
     if (!walletConnected()) { msg("Connect your wallet to play.", "err"); gateNote(true); return; }
@@ -594,8 +637,11 @@
     if (S.mode === "points") {
       var a = $("flAmount"), v = a ? parseInt(a.value, 10) : 0;
       if (!v || v < 1) { msg("Enter the points you want to wager.", "err"); return; }
+    } else {
+      if (!selectedOwnedToken()) { msg("Select the NFT you want to flip from your wallet first.", "err"); return; }
     }
     hideResult(); S.result = null; busy(true);
+    S.prevNft = snapText("flNftResult"); S.prevNftMsg = snapText("flNftMsg"); S.prevPtsMsg = snapText("flPointsMsg");
     msg(g === "coin" ? "Flipping the coin…" : g === "wheel" ? "Spinning the wheel…" : g === "box" ? "Opening the box…" : "Revealing your card…");
     var t0 = performance.now();
     sfx.spin(); vibrate(12);
@@ -604,8 +650,20 @@
     if (!btn) { busy(false); msg("Connect your wallet to use NFT mode, or switch to Points.", "err"); return; }
     btn.click();
     var minDur = g === "coin" ? 1500 : g === "box" ? 1600 : g === "wheel" ? 2400 : 800;
-    var maxWait = S.mode === "points" ? 25000 : 90000;
+    var maxWait = S.mode === "points" ? 25000 : 120000;
     var poll = setInterval(function () {
+      // surface app errors immediately (no NFT selected, wallet rejected, wrong network, …)
+      if (!S.result) {
+        var errTxt = "";
+        if (S.mode === "points") { var pm = snapText("flPointsMsg"); if (pm && pm !== S.prevPtsMsg && /couldn|can't|cannot|error|failed|not enough|need|invalid|connect|enter|reject/i.test(pm)) errTxt = pm; }
+        else { var nm = snapText("flNftMsg"); if (nm && nm !== S.prevNftMsg && /pick|select|connect|wallet|approve|reject|denied|fail|error|not |can't|couldn|insufficient/i.test(nm)) errTxt = nm; }
+        if (errTxt) {
+          clearInterval(poll); busy(false);
+          msg(errTxt, "err");
+          // stop the reveal animation: clear pending result
+          return;
+        }
+      }
       if (S.result) {
         clearInterval(poll);
         var wait = Math.max(0, minDur - (performance.now() - t0));
@@ -819,6 +877,7 @@
     openGame = function (g) { _open(g); var cs = $("f3dCoinSide"); if (cs) cs.style.display = g === "coin" ? "flex" : "none"; };
     wrap.querySelectorAll("[data-game]").forEach(function (b) { b.onclick = null; b.addEventListener("click", function () { openGame(b.getAttribute("data-game")); }); });
     wireDomCards();
+    initWalletSync();
     watch();
     // keep the gate notice in sync with the wallet connection
     try {
