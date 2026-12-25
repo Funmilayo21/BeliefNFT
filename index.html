@@ -31,6 +31,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261223-71">
+<link rel="stylesheet" href="theme.css?v=20261225-3">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -179,6 +180,7 @@
     </a>
     <div class="nav-right">
       <span class="nav-chain"><i></i>Robinhood Chain · 4663</span>
+      <button class="nav-theme" id="navThemeBtn" type="button" aria-label="Change accent colour" title="Change accent colour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4a5 5 0 0 0 5-5 4 4 0 0 0-4-4h-5Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7" r="1"/></svg></button>
       <button class="nav-sound" id="navSoundBtn" type="button" aria-label="Toggle sound" title="Sound on/off"><span class="nav-sound-ico">🔊</span></button>
       <button class="nav-sound" id="navBellBtn" type="button" aria-label="Notifications" title="Notifications — get alerted when a campaign goes live"><span class="nav-bell-ico">🔔</span></button>
       <a class="nav-mgr nav-mgr-ann" href="#announcements">Announcements</a>
@@ -1701,7 +1703,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
   </div>
 </nav>
 
-<script src="app.js?v=20261225-114"></script>
+<script src="app.js?v=20261225-116"></script>
 <script src="sw-init.js?v=20261223-71"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">

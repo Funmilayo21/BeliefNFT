@@ -301,6 +301,72 @@ const CONFIG = {
 };
 
 /* ==========================================================
+   Accent colour switcher — visitors can change the site's accent
+   colour (lime, sienna/brown, gold, cyan, violet, rose, sky, mint).
+   The choice is saved in this browser.
+   ========================================================== */
+(function accentThemeInit() {
+  var K = "belief_accent_color_v1";
+  var PALETTES = [
+    { id: "lime", name: "Lime", color: "#C8FF00" },
+    { id: "sienna", name: "Sienna brown", color: "#E07A3F" },
+    { id: "gold", name: "Gold", color: "#FFC83D" },
+    { id: "cyan", name: "Cyan", color: "#2EE6F0" },
+    { id: "violet", name: "Violet", color: "#B79CFF" },
+    { id: "rose", name: "Rose", color: "#FF7EB6" },
+    { id: "sky", name: "Sky blue", color: "#5AB8FF" },
+    { id: "mint", name: "Mint", color: "#5CF2B0" }
+  ];
+  function apply(id) {
+    var p = PALETTES.filter(function (x) { return x.id === id; })[0] || PALETTES[0];
+    if (p.id === "lime") document.documentElement.removeAttribute("data-accent");
+    else document.documentElement.setAttribute("data-accent", p.id);
+    try { localStorage.setItem(K, p.id); } catch (e) {}
+    return p;
+  }
+  function current() {
+    try { return localStorage.getItem(K) || "lime"; } catch (e) { return "lime"; }
+  }
+  try { apply(current()); } catch (e) {}
+  document.addEventListener("DOMContentLoaded", wire);
+  if (document.readyState !== "loading") wire();
+  function wire() {
+    var btn = document.getElementById("navThemeBtn");
+    if (!btn || btn.__accentBound) return;
+    btn.__accentBound = true;
+    var pop = null;
+    function close() { if (pop) { pop.hidden = true; } }
+    function open() {
+      if (pop) { pop.hidden = !pop.hidden; return; }
+      pop = document.createElement("div");
+      pop.className = "accent-pop";
+      var cur = current();
+      pop.innerHTML = '<h5>Accent colour</h5><div class="accent-grid">' + PALETTES.map(function (p) {
+        return '<button class="accent-sw' + (p.id === cur ? " on" : "") + '" type="button" data-accent-id="' + p.id + '" title="' + p.name + '" aria-label="' + p.name + '" style="background:' + p.color + '"></button>';
+      }).join("") + '</div><div class="accent-name">' + (PALETTES.filter(function (x) { return x.id === cur; })[0] || PALETTES[0]).name + '</div>';
+      document.body.appendChild(pop);
+      var nameEl = pop.querySelector(".accent-name");
+      pop.querySelectorAll("[data-accent-id]").forEach(function (sw) {
+        sw.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var p = apply(sw.dataset.accentId);
+          pop.querySelectorAll(".accent-sw").forEach(function (x) { x.classList.toggle("on", x === sw); });
+          if (nameEl) nameEl.textContent = p.name;
+        });
+      });
+      document.addEventListener("click", function onDoc(ev) {
+        if (!pop || pop.hidden) { document.removeEventListener("click", onDoc); return; }
+        if (pop.contains(ev.target) || ev.target === btn || btn.contains(ev.target)) return;
+        close();
+        document.removeEventListener("click", onDoc);
+      });
+    }
+    btn.addEventListener("click", function (ev) { ev.stopPropagation(); open(); });
+  }
+  window.__beliefAccent = { apply: apply, list: PALETTES, current: current };
+})();
+
+/* ==========================================================
    Fast, resilient read-only RPC layer (Robinhood Chain)
    - races verified public endpoints with a short timeout
    - dedupes concurrent requests, caches small reads
@@ -2067,7 +2133,36 @@ function normalizeUrl(route, slug) {
   } catch (e) {}
 }
 
+/* Page-transition wrapper: native View Transitions crossfade when supported,
+   plus a light sweep overlay on every route change. */
+function beliefSweep() {
+  try {
+    if (reduceMotion) return;
+    const old = document.querySelector(".belief-sweep");
+    if (old) old.remove();
+    const el = document.createElement("div");
+    el.className = "belief-sweep";
+    document.body.appendChild(el);
+    setTimeout(() => { try { el.remove(); } catch (e) {} }, 700);
+  } catch (e) {}
+}
 function paintRoute(route) {
+  const _prev = window.__lastPaintedRoute || "";
+  if (_prev && _prev !== route) {
+    try { beliefSweep(); } catch (e) {}
+    if (typeof document.startViewTransition === "function" && !reduceMotion && !window.__vtActive) {
+      try {
+        window.__vtActive = true;
+        const vt = document.startViewTransition(() => { paintRouteInner(route); });
+        const clear = () => { window.__vtActive = false; };
+        if (vt && vt.finished && vt.finished.then) vt.finished.then(clear, clear); else setTimeout(clear, 450);
+        return;
+      } catch (e2) { window.__vtActive = false; }
+    }
+  }
+  paintRouteInner(route);
+}
+function paintRouteInner(route) {
   // Animate the view that was showing out briefly (skip on first paint / reduced motion).
   const prevRoute = window.__lastPaintedRoute || "";
   window.__lastPaintedRoute = route;
