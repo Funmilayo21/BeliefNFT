@@ -133,6 +133,15 @@
     + '@media(max-width:560px){.f3d-domcards{gap:10px}.f3d-dcard{width:92px;height:132px}.f3d-dback b{width:44px;height:44px;font-size:23px}.f3d-dfront b{font-size:26px}}'
     + '.f3d-gate{display:none;align-items:center;justify-content:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.45);color:#FFE9A8;font-weight:700;font-size:12.5px;position:relative;z-index:3}'
     + '.f3d-gate button{appearance:none;border:0;background:linear-gradient(180deg,#FFE08A,#E8B230);color:#04170E;border-radius:999px;padding:7px 16px;font-weight:900;font-size:12px;cursor:pointer}'
+    + '.f3d-wallet{margin:2px 0 14px;position:relative;z-index:3}'
+    + '.f3d-wallet .fl-wallet{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:10px 12px;margin:0;display:flex;flex-direction:column;gap:6px}'
+    + '.f3d-wallet .fl-wallet-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}'
+    + '.f3d-wallet .fl-wallet-label{color:#DCE9E1;font-family:var(--body);font-weight:700;font-size:12.5px}'
+    + '.f3d-wallet .fl-wallet-label::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#2BE07A;margin-right:7px;vertical-align:middle;box-shadow:0 0 0 3px rgba(43,224,122,.25)}'
+    + '.f3d-wallet .fl-wallet-msg{color:#9AB3A5;font-size:11.5px}'
+    + '.f3d-wallet .fl-wallet-warn{color:#FF9B8A;font-size:11.5px}'
+    + '.f3d-wallet .fl-pill{background:rgba(18,183,106,.2);border:1px solid rgba(43,224,122,.5);color:#B8FFD8;border-radius:999px;padding:6px 12px;font-family:var(--mono);font-size:12px}'
+    + '.f3d-wallet #flConnectBtn{background:linear-gradient(180deg,#2BE07A,#12A85E)!important;color:#04170E!important;border:0!important;border-radius:999px!important;padding:8px 18px!important;font-weight:900!important;box-shadow:0 10px 22px -12px rgba(43,224,122,.9)}'
     + '.f3d-hide{display:none!important}'
     + '.f3d-side #flOwnedList{display:flex;flex-wrap:wrap;gap:6px;max-height:70px;overflow:auto;justify-content:center}'
     + '@media(max-width:760px){'
@@ -777,8 +786,18 @@
       + '  <div class="f3d-msg" id="f3dMsg"></div>'
       + '  <div class="f3d-tools"><button class="f3d-tool" type="button" id="f3dSound" title="Sound on/off">♪</button><button class="f3d-tool" type="button" id="f3dVib" title="Vibration on/off">≈</button></div>'
       + '</div>';
-    var anchor = document.getElementById("flCoinWrap");
-    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(wrap, anchor.parentNode.firstChild); else view.appendChild(wrap);
+    var host = document.getElementById("flipGamesHost");
+    if (host) { host.innerHTML = ""; host.appendChild(wrap); } else view.appendChild(wrap);
+    // move the wallet connect bar into the games panel (the legacy flip area is hidden)
+    var wbar = view.querySelector(".fl-wallet");
+    if (wbar) {
+      wbar.removeAttribute("style");
+      var slot = document.createElement("div");
+      slot.className = "f3d-wallet";
+      slot.appendChild(wbar);
+      var panel = $("f3dPick");
+      if (panel) panel.insertBefore(slot, panel.children[1] || null);
+    }
 
     // hide every legacy flip element — only the new games panel stays visible
     Array.prototype.slice.call(view.children).forEach(function (c) { if (c !== wrap && !c.contains(wrap)) c.style.display = "none"; });

@@ -761,20 +761,16 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
 <!-- ===================== FLIP VIEW ===================== -->
 <div class="view" id="view-flip">
   <header class="page-head">
-    <div class="wrap">
-      <span class="eyebrow">Flip · NFT, points &amp; treasury</span>
-      <h1>Flip <em>your luck.</em></h1>
-      <p class="lede">Feeling lucky? Flip a BELIEF NFT against the vault — every flip is decided on-chain and can go three ways: <b>win an NFT</b> from the vault (a random NFT from the vault reserve is sent to you), <b>win points</b> (3, 6, 9, 12 or 15 points — your NFT stays in your wallet), or <b>lose</b> (your NFT goes to the treasury wallet). You can also wager your staking points on a flip — 30% chance to win and double your points, 70% chance to lose them to the treasury.</p>
-      <div class="chips">
-        <span class="chip-tag"><i></i>NFT flip: win an NFT · win 3–15 pts · or lose</span>
-        <span class="chip-tag"><i></i>Points flip: 30% win · 70% lose</span>
-        <span class="chip-tag"><i></i>Robinhood Chain</span>
-        <span class="chip-tag ok"><i></i>Points from staking</span>
+      <div class="wrap">
+        <span class="eyebrow">Flip · Games</span>
+        <h1>Flip your <em>luck.</em></h1>
+        <p class="lede">Pick a game, choose <b>Points</b> or <b>NFT</b>, and play. Every result is confirmed first — then the coin lands, the wheel stops, the box opens or the card flips.</p>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <main class="wrap stake-grid">
+  <main class="wrap" style="padding-block:26px 64px">
+      <div id="flipGamesHost"></div>
+      <div id="flipLegacy" hidden>
     <section class="card">
       <div class="card-head"><span>Your flip</span><span class="pct" id="flWalletHead">Not connected</span></div>
       <div class="card-body">
@@ -889,7 +885,8 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
         </div>
       </div>
     </aside>
-  </main>
+  </div>
+    </main>
 </div>
 
 <!-- ===================== SWAP VIEW ===================== -->
@@ -1728,7 +1725,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
 </nav>
 
 <script src="app.js?v=20261225-119"></script>
-<script src="flip3d.js?v=20261226-12" defer></script>
+<script src="flip3d.js?v=20261226-13" defer></script>
 <script src="sw-init.js?v=20261223-71"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
