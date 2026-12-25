@@ -29,7 +29,7 @@
   }
   var WC_UMD = "https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.21.1/dist/index.umd.js";
   var WC_PROJECT_ID = "59e574b87caaa26efbc2f126070c3e3d";
-  var HOSTED_URL = "https://beliefnft.site/deploy.html";
+  var HOSTED_URL = "https://beliefnft.site/deploy";
   var WC_FAIL_MSG = "WalletConnect could not start here. Open this page in a normal browser (Chrome/Safari) on " + HOSTED_URL + ", or open it inside MetaMask/Rabby in-app browser.";
   var wcProvider = null, wcLoading = null;
   var activeProvider = null;

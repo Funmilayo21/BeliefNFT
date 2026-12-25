@@ -221,6 +221,10 @@
     {
       "source": "/home",
       "destination": "/api/page?p=home"
+    },
+    {
+      "source": "/deploy",
+      "destination": "/deploy.html"
     }
   ]
 }
