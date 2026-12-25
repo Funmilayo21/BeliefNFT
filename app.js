@@ -8746,27 +8746,47 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         hint.textContent = "Discord app is not configured on the server yet (Admin → Discord verification). Ask the site owner to set the Discord client ID and bot token.";
       }
     }).catch(function () {});
-    const savedGuild = c.discordGuildId || "";
-    const savedChannel = c.discordChannelId || "";
+    let savedGuild = c.discordGuildId || "";
+    let savedChannel = c.discordChannelId || "";
+    let _dcSrc = c;
+    // New campaign (no Discord saved on it yet): pre-fill the manager's own
+    // Discord server/channel — whatever they saved last on any of their raffles.
+    if (!savedGuild && !savedChannel) {
+      try {
+        const dr = await mgrApi({ action: "managerDiscordDefaults" });
+        const dflt = (dr && dr.ok && dr.defaults) ? dr.defaults : null;
+        if (dflt && (dflt.discordGuildId || dflt.discordChannelId)) {
+          _dcSrc = Object.assign({}, dflt, { postTemplate: c.postTemplate || dflt.postTemplate || "" });
+          savedGuild = dflt.discordGuildId || "";
+          savedChannel = dflt.discordChannelId || "";
+        }
+      } catch (eDef) {}
+    }
     const tplInit = document.getElementById("cbPostTemplate");
-    if (tplInit) tplInit.value = c.postTemplate || "";
+    if (tplInit) tplInit.value = _dcSrc.postTemplate || c.postTemplate || "";
     const mrInit = document.getElementById("cbDiscordMentionRole");
-    if (mrInit) mrInit.value = c.discordMentionRoleIds || "";
-    try { _cbRoleTickets = c.discordRoleTickets ? JSON.parse(c.discordRoleTickets) : []; } catch (e) { _cbRoleTickets = []; }
+    if (mrInit) mrInit.value = _dcSrc.discordMentionRoleIds || "";
+    try { _cbRoleTickets = _dcSrc.discordRoleTickets ? (typeof _dcSrc.discordRoleTickets === "string" ? JSON.parse(_dcSrc.discordRoleTickets) : _dcSrc.discordRoleTickets) : []; } catch (e) { _cbRoleTickets = []; }
     if (!Array.isArray(_cbRoleTickets)) _cbRoleTickets = [];
+    if (_dcSrc !== c) {
+      const _setChk = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.checked = !!v; };
+      _setChk("cbDiscordAnnounce", _dcSrc.discordAnnounce);
+      _setChk("cbDiscordWinners", _dcSrc.discordWinners);
+      _setChk("cbDiscordReminder", _dcSrc.discordReminder);
+    }
 
     if (savedGuild) {
-      _cbGuilds = [{ id: savedGuild, name: c.discordGuildName || savedGuild, canManage: true }];
+      _cbGuilds = [{ id: savedGuild, name: _dcSrc.discordGuildName || savedGuild, canManage: true }];
       cbFillGuilds(savedGuild);
-      _cbChannels = savedChannel ? [{ id: savedChannel, name: c.discordChannelName || savedChannel }] : [];
-      if (c.discordWinnersChannelId) _cbChannels.push({ id: c.discordWinnersChannelId, name: c.discordWinnersChannelName || c.discordWinnersChannelId });
+      _cbChannels = savedChannel ? [{ id: savedChannel, name: _dcSrc.discordChannelName || savedChannel }] : [];
+      if (_dcSrc.discordWinnersChannelId) _cbChannels.push({ id: _dcSrc.discordWinnersChannelId, name: _dcSrc.discordWinnersChannelName || _dcSrc.discordWinnersChannelId });
       const wselInit = document.getElementById("cbDiscordWinnersChannel");
       const wcnInit = document.getElementById("cbDiscordWinnersChannelName");
-      if (wcnInit) wcnInit.value = c.discordWinnersChannelName || "";
+      if (wcnInit) wcnInit.value = _dcSrc.discordWinnersChannelName || "";
       cbFillChannels(savedChannel);
-      if (wselInit && c.discordWinnersChannelId) wselInit.value = c.discordWinnersChannelId;
+      if (wselInit && _dcSrc.discordWinnersChannelId) wselInit.value = _dcSrc.discordWinnersChannelId;
     }
-    if (savedChannel) cbDiscordStatusLine("Saved: " + (c.discordGuildName || "server") + " → #" + (c.discordChannelName || savedChannel) + (c.discordAnnouncedAt ? " · posted " + shortDate(c.discordAnnouncedAt) : ""));
+    if (savedChannel) cbDiscordStatusLine((_dcSrc === c ? "Saved: " : "Your Discord: ") + (_dcSrc.discordGuildName || "server") + " → #" + (_dcSrc.discordChannelName || savedChannel) + (_dcSrc === c && c.discordAnnouncedAt ? " · posted " + shortDate(c.discordAnnouncedAt) : ""));
     async function cbLoadGuildsFromConnection(selectId, bundle) {
       try {
         let r = (bundle && bundle.guildsRes) || await mgrApi({ action: "managerDiscordGuilds" });
