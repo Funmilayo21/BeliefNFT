@@ -149,6 +149,36 @@
     + '.f3d-pz.nft{background:linear-gradient(180deg,#1A5E43,#0D3A29);border-color:var(--f-gold);color:#fff}'
     + '.f3d-pz.nft small{color:#BFE9D2}'
     + '.f3d-pz.lose{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.16);color:#C9D8CF}'
+
+    /* ---------- ARCADE LAYOUT (reference: dark emerald + gold game console) ---------- */
+    + '.f3d-game.on{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-areas:"bar bar" "stage side" "mode side" "hint side" "ctrl side" "msg side" "tools side";column-gap:18px;align-content:start;align-items:start}'
+    + '.f3d-game.on .f3d-bar{grid-area:bar}'
+    + '.f3d-game.on .f3d-stage{grid-area:stage;border-radius:26px;border:2px solid rgba(245,197,66,.55);box-shadow:0 0 0 6px rgba(245,197,66,.08),0 30px 70px -30px rgba(0,0,0,.9),inset 0 0 60px rgba(0,0,0,.55)}'
+    + '.f3d-game.on .f3d-mode{grid-area:mode;justify-content:center}'
+    + '.f3d-game.on .f3d-hint{grid-area:hint}'
+    + '.f3d-game.on .f3d-ctrl{grid-area:ctrl}'
+    + '.f3d-game.on .f3d-msg{grid-area:msg}'
+    + '.f3d-game.on .f3d-tools{grid-area:tools}'
+    + '.f3d-arcside{grid-area:side;background:linear-gradient(180deg,rgba(10,32,24,.95),rgba(6,17,13,.95));border:1px solid rgba(245,197,66,.35);border-radius:22px;padding:16px 14px;box-shadow:0 24px 60px -30px rgba(0,0,0,.9)}'
+    + '.f3d-arcside h5{margin:0 0 4px;font-family:var(--display);font-weight:700;font-size:17px;color:#fff;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}'
+    + '.f3d-arcside h5::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--f-gold);box-shadow:0 0 10px var(--f-gold)}'
+    + '.f3d-arcside p{margin:0 0 12px;font-size:11.5px;color:var(--f-mut);line-height:1.4}'
+    + '.f3d-odds-list{display:flex;flex-direction:column;gap:7px}'
+    + '.f3d-odd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);font-family:var(--body);font-weight:800;font-size:12.5px;color:#EAF3EC}'
+    + '.f3d-odd b{font-family:var(--mono);font-size:12px;color:#FFE08A;font-weight:700}'
+    + '.f3d-odd.nft{background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(18,183,106,.18));border-color:rgba(245,197,66,.55);color:#fff}'
+    + '.f3d-odd.nft b{color:#FFE08A}'
+    + '.f3d-odd.lose{background:rgba(255,255,255,.03);color:#C9D8CF;border-color:rgba(255,255,255,.10)}'
+    + '.f3d-odd.lose b{color:#9AB3A5}'
+    + '.f3d-odd .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:middle}'
+    + '.f3d-arcside .f3d-arcnote{margin-top:12px;padding:9px 11px;border-radius:12px;background:rgba(43,224,122,.10);border:1px solid rgba(43,224,122,.35);color:#B8FFD8;font-size:11px;line-height:1.4;font-weight:600}'
+    + '@media(max-width:900px){'
+    + '  .f3d-game.on{display:flex;flex-direction:column;gap:8px}'
+    + '  .f3d-arcside{order:20;padding:12px 11px;border-radius:18px}'
+    + '  .f3d-odds-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}'
+    + '  .f3d-odd{padding:7px 9px;font-size:11px}'
+    + '  .f3d-arcside h5{font-size:15px}.f3d-arcside p{display:none}.f3d-arcside .f3d-arcnote{margin-top:8px;font-size:10px}'
+    + '}'
     + '.f3d-hide{display:none!important}'
     + '.f3d-side #flOwnedList{display:flex;flex-wrap:wrap;gap:6px;max-height:70px;overflow:auto;justify-content:center}'
     + '@media(max-width:760px){'
@@ -353,6 +383,12 @@
     var t0 = performance.now();
     (function tick(now) {
       S.raf = requestAnimationFrame(tick);
+      try {
+        // don't burn battery when the Games page or game panel is hidden
+        var v = document.getElementById("view-flip");
+        var g = document.getElementById("f3dGame");
+        if (!v || !v.classList.contains("on") || !g || !g.classList.contains("on")) return;
+      } catch (e) {}
       try { resize(); } catch (e) {}
       try { fn((now - t0) / 1000); } catch (e) {}
       try { if (S.renderer) S.renderer.render(S.scene, S.camera); } catch (e) {}
@@ -508,6 +544,32 @@
     document.addEventListener("visibilitychange", function () { if (!document.hidden) acct().then(function (a1) { onAccounts(a1 ? [a1] : []); }); });
   }
 
+
+  /* ---------------- arcade sidebar: Rewards & Odds ---------------- */
+  function buildArcSide() {
+    var game = $("f3dGame"); if (!game || $("f3dArcSide")) return;
+    var side = document.createElement("aside");
+    side.className = "f3d-arcside";
+    side.id = "f3dArcSide";
+    game.appendChild(side);
+    paintArcSide();
+    // refresh whenever the on-chain odds text changes
+    var box = $("flPtsOdds");
+    if (box) { try { new MutationObserver(paintArcSide).observe(box, { childList: true, characterData: true, subtree: true }); } catch (e) {} }
+  }
+  function paintArcSide() {
+    var side = $("f3dArcSide"); if (!side) return;
+    var w = weights();
+    var cols = ["#9AB3A5", "#F5C542", "#2BE07A", "#1E9E68", "#2BE07A", "#1E9E68", "#9AB3A5"];
+    var labels = ["Lose", "NFT", "+3 pts", "+6 pts", "+9 pts", "+12 pts", "+15 pts"];
+    var rows = "";
+    for (var i = 0; i < 7; i++) {
+      var cls = i === 1 ? " nft" : (i === 0 ? " lose" : "");
+      rows += '<div class="f3d-odd' + cls + '"><span><span class="dot" style="background:' + cols[i] + '"></span>' + labels[i] + '</span><b>' + w[i] + '%</b></div>';
+    }
+    side.innerHTML = '<h5>Rewards &amp; Odds</h5><p>Decided on-chain — the vault rolls the result before the animation lands.</p><div class="f3d-odds-list">' + rows + '</div><div class="f3d-arcnote">NFT win pays a random BELIEF NFT from the vault. Points wins keep your NFT in your wallet. Lose sends it to the treasury.</div>';
+  }
+
   function wireDomCards() {
     document.querySelectorAll(".f3d-dcard").forEach(function (c) {
       c.addEventListener("click", function () {
@@ -535,6 +597,7 @@
     document.body.classList.add("f3d-open");
     try { document.getElementById("f3d").style.display = ""; } catch (e) {}
     var t = $("f3dGTitle"); if (t) t.innerHTML = GAME_ICON[g] + "<span>" + TITLES[g] + "</span>";
+    buildArcSide(); paintArcSide();
     setMode(S.mode);
     loadScene(g);
   }
@@ -889,6 +952,7 @@
     openGame = function (g) { _open(g); var cs = $("f3dCoinSide"); if (cs) cs.style.display = g === "coin" ? "flex" : "none"; };
     wrap.querySelectorAll("[data-game]").forEach(function (b) { b.onclick = null; b.addEventListener("click", function () { openGame(b.getAttribute("data-game")); }); });
     wireDomCards();
+    buildArcSide();
     initWalletSync();
     watch();
     // keep the gate notice in sync with the wallet connection
