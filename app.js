@@ -4634,7 +4634,44 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   const FLIP_POINTS_TOPIC = "0x699e05d2b70e0b8bec7142cd39f988af23bb4e55f0040001a32e7c1825e0dad8"; // FlipPointsResult(address,uint256,uint8,bool)
   const FLIP_POINTS_SELECTOR = "0x080b6cca"; // flipPoints(uint256) on FlipVault V4
   const PTS_WEIGHTS_SELECTOR = "0x17576f02"; // pointsWeights() on FlipVault V4
+  const FLIP_MIXED_SELECTOR = "0xd3c72d66"; // flipMixed(uint256) on FlipVault V5
+  const FLIP_WEIGHTS_SELECTOR = "0xe6aa5a1c"; // getFlipWeights() on FlipVault V5
+  const FLIP_MIXED_TOPIC = "0xa2f1b967bb311965176aff6735c894547aacf087c14f6157532989134f2137a3"; // FlipMixedResult(address,uint256,uint8,uint8,uint256)
   const vaultPtsCache = {};
+  const vaultMixCache = {};
+  /* FlipVault V5 weights: [lose, nftWin, 3pts, 6pts, 9pts, 12pts, 15pts] in % (null if not a V5 vault). */
+  async function vaultMixedWeights(vault) {
+    if (!vault) return null;
+    if (Object.prototype.hasOwnProperty.call(vaultMixCache, vault)) return vaultMixCache[vault];
+    try {
+      const hex = await rpc(vault, FLIP_WEIGHTS_SELECTOR);
+      const h = String(hex || "").replace(/^0x/, "");
+      if (h.length < 64 * 7) { vaultMixCache[vault] = null; return null; }
+      const w = [];
+      for (let i = 0; i < 7; i++) w.push(Math.round(Number(BigInt("0x" + h.slice(i * 64, (i + 1) * 64)) / 100n)));
+      const total = w.reduce((a, b) => a + b, 0);
+      vaultMixCache[vault] = (total === 100 && w[0] > 0) ? w : null;
+      return vaultMixCache[vault];
+    } catch (e) { delete vaultMixCache[vault]; return null; }
+  }
+  function mixedOddsText(w) {
+    return "Odds: " + w[0] + "% lose · " + w[1] + "% NFT win · " + w[2] + "% +3 pts · " + w[3] + "% +6 pts · " + w[4] + "% +9 pts · " + w[5] + "% +12 pts · " + w[6] + "% +15 pts";
+  }
+  function parseFlipMixedLog(receipt) {
+    const logs = (receipt && receipt.logs) || [];
+    for (const lg of logs) {
+      if (!lg.topics || !lg.topics[0] || String(lg.topics[0]).toLowerCase() !== FLIP_MIXED_TOPIC) continue;
+      const data = String(lg.data || "").replace(/^0x/, "");
+      if (data.length < 192) continue;
+      const outcome = Number(BigInt("0x" + data.slice(0, 64)));
+      const points = Number(BigInt("0x" + data.slice(64, 128)));
+      const payoutId = BigInt("0x" + data.slice(128, 192)).toString();
+      const player = "0x" + String(lg.topics[1] || "").slice(26).toLowerCase();
+      const tokenId = BigInt(lg.topics[2] || "0x0").toString();
+      return { outcome, points, payoutId, player, tokenId };
+    }
+    return null;
+  }
   async function vaultPointsWeights(vault) {
     if (!vault) return null;
     if (Object.prototype.hasOwnProperty.call(vaultPtsCache, vault)) return vaultPtsCache[vault];
@@ -4674,6 +4711,14 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     if (!fcol.ptsEnabled) {
       el.innerHTML = "<b>Points flips are off</b> for " + esc(fcol.name) + " — classic flip: " + (fcol.winPct || 5) + "% NFT win · " + (100 - (fcol.winPct || 5)) + "% lose.";
       return;
+    }
+    if (fcol.vault) {
+      const mw = await vaultMixedWeights(fcol.vault);
+      if (seq !== _oddsSeq) return;
+      if (mw) {
+        el.innerHTML = "<b>" + esc(fcol.name) + " NFT flip:</b> " + esc(mixedOddsText(mw)) + " · on-chain (FlipVault V5). NFT win pays from the vault; on a points win your NFT stays in your wallet.";
+        return;
+      }
     }
     let w = null;
     if (fcol.vault) w = await vaultPointsWeights(fcol.vault);
@@ -5049,12 +5094,64 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       F.nftResult.className = "flip-result";
       F.nftResult.textContent = "Flipping…";
       F.nftResultSub.textContent = "You called " + picked.nft + " — confirm the transaction in your wallet.";
-      const ptsW = (fcol.ptsEnabled && v) ? await vaultPointsWeights(v) : null;
+      const mixW = (fcol.ptsEnabled && v) ? await vaultMixedWeights(v) : null;
+      const ptsW = (fcol.ptsEnabled && v && !mixW) ? await vaultPointsWeights(v) : null;
       const ptsMode = !!(fcol.ptsEnabled && v && ptsW && flipPtsPctsValid(ptsW));
-      if (fcol.ptsEnabled && v && !ptsMode) {
+      if (fcol.ptsEnabled && v && !mixW && !ptsMode) {
         setMsg(F.nftMsg, "Points flips need FlipVault V4 — this vault is the classic vault. Using the classic NFT-win flip.", "warn");
       }
-      if (ptsMode) {
+      if (mixW) {
+        // FlipVault V5: one flip → lose, NFT win (from reserve) or points win.
+        const wUse = mixW;
+        await ensureVaultApproval(account, v, (t) => setMsg(F.nftMsg, t, "ok"), nftContract);
+        setMsg(F.nftMsg, "Confirm in your wallet: flipping " + fcol.name + " #" + rawId + "…", "ok");
+        const data = FLIP_MIXED_SELECTOR + BigInt(rawId).toString(16).padStart(64, "0");
+        const txHash = await sendTxLowFee(account, v, data);
+        setMsg(F.nftMsg, "Waiting for the flip to confirm on-chain…", "ok");
+        const receipt = await waitReceipt(txHash);
+        const parsed = parseFlipMixedLog(receipt);
+        if (!parsed) throw new Error("The flip transaction confirmed but no result was found. Check the explorer for tx " + txHash + ".");
+        F.nftResultSub.textContent = mixedOddsText(wUse) + ".";
+        if (parsed.outcome === 0) {
+          if (CONFIG.endpoint) { try { await jsonp({ action: "recordNftFlip", wallet: account, tokenId: rawId, txHash: txHash, treasury: v, result: "lose", payoutTokenId: "" }); } catch (e) { /* best effort */ } }
+          await finishSpin(spinT0);
+          setCoin("lose", landSide(false, "nft"), "nft");
+          F.nftResult.className = "flip-result lose";
+          F.nftResult.textContent = "You called " + picked.nft + " — it landed " + landSide(false, "nft") + ". You lost — " + fcol.name + " #" + rawId + " went to the treasury";
+          F.nftResultSub.textContent = "Better luck next flip.";
+          if (window.BeliefPopup) BeliefPopup.show({ type: "lose", title: "You lost", message: "You called " + picked.nft + " — it landed " + landSide(false, "nft") + ". You lost — " + fcol.name + " #" + rawId + " went to the treasury. Better luck next flip.", sound: "lose" });
+        } else if (parsed.outcome === 1) {
+          if (CONFIG.endpoint) { try { await jsonp({ action: "recordNftFlip", wallet: account, tokenId: rawId, txHash: txHash, treasury: v, result: "win", payoutTokenId: parsed.payoutId || "" }); } catch (e) { /* best effort */ } }
+          await finishSpin(spinT0);
+          setCoin("win", landSide(true, "nft"), "nft");
+          F.nftResult.className = "flip-result win";
+          F.nftResult.textContent = "You called " + picked.nft + " — it landed " + landSide(true, "nft") + ". You won! " + fcol.name + " #" + parsed.payoutId + " was sent to your wallet";
+          F.nftResultSub.textContent = "The vault paid out automatically in the same transaction. Check your wallet — it’s already yours.";
+          if (window.BeliefPopup) BeliefPopup.show({ type: "win", title: "You won!", message: "You called " + picked.nft + " — it landed " + landSide(true, "nft") + ". You won! " + fcol.name + " #" + parsed.payoutId + " was sent to your wallet.", sound: "win" });
+        } else {
+          let recorded = true;
+          if (CONFIG.endpoint) {
+            try {
+              const rr = await jsonp({ action: "recordNftFlip", wallet: account, tokenId: rawId, txHash: txHash, treasury: v, result: "points", points: parsed.points });
+              if (!rr || !rr.ok) {
+                recorded = false;
+                setMsg(F.nftMsg, "Points flip confirmed on-chain, but the ledger couldn’t record it: " + ((rr && rr.error) || "unknown error") + " (tx " + txHash + ")", "warn");
+              }
+            } catch (e) {
+              recorded = false;
+              setMsg(F.nftMsg, "Points flip confirmed on-chain, but the ledger record failed. Tx: " + txHash, "warn");
+            }
+          }
+          await finishSpin(spinT0);
+          setCoin("win", landSide(true, "nft"), "nft");
+          F.nftResult.className = "flip-result win";
+          F.nftResult.textContent = "You called " + picked.nft + " — it landed " + landSide(true, "nft") + ". You won +" + parsed.points + " points! Your NFT #" + rawId + " stayed in your wallet.";
+          F.nftResultSub.textContent = recorded
+            ? "Points were added to your balance and can be used toward claiming spots. Your NFT never left your wallet."
+            : "Your NFT never left your wallet. The points are confirmed on-chain — contact the site owner with tx " + txHash + " if they don’t show up.";
+          if (window.BeliefPopup) BeliefPopup.show({ type: "win", title: "You won!", message: "You called " + picked.nft + " — it landed " + landSide(true, "nft") + ". You won +" + parsed.points + " points! Your " + fcol.name + " #" + rawId + " stayed in your wallet.", sound: "win" });
+        }
+      } else if (ptsMode) {
         const wUse = ptsW || fcol.ptsWeights;
         await ensureVaultApproval(account, v, (t) => setMsg(F.nftMsg, t, "ok"), nftContract);
         setMsg(F.nftMsg, "Confirm in your wallet: flipping " + fcol.name + " #" + rawId + " for points…", "ok");
@@ -5514,7 +5611,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   function renderVault() {
     if (!vaultIds.length) {
       const _vaddr = currentCollection().vault || (currentCollection().id === "belief" ? vaultAddr() : "");
-      S.vaultGrid.innerHTML = '<span class="token-empty">' + (!_vaddr ? "The vault is not set yet." : (vaultHeldUnregistered > 0 ? "The vault holds " + vaultHeldUnregistered + " NFT(s), but they are not registered in its reserve yet — the owner needs to rescue &amp; re-deposit them on the deploy page (deploy_flipvault_v4.html) before swaps can use them." : "The vault has no NFTs to swap right now.")) + '</span>';
+      S.vaultGrid.innerHTML = '<span class="token-empty">' + (!_vaddr ? "The vault is not set yet." : (vaultHeldUnregistered > 0 ? "The vault holds " + vaultHeldUnregistered + " NFT(s), but they are not registered in its reserve yet — the owner needs to rescue &amp; re-deposit them on the deploy page (/deploy-flipvault-v5.html) before swaps can use them." : "The vault has no NFTs to swap right now.")) + '</span>';
       S.wantHint.textContent = "Pick one or more of the NFTs held in the vault below.";
       S.wantList.innerHTML = "";
       const pv0 = $("#swPreview"); if (pv0) pv0.innerHTML = "";
