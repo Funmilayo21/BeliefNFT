@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BELIEF FlipVault V5 — Deploy, Fund &amp; Flip Weights</title>
+<style>
+:root{--paper:#F6F1E6;--paper2:#EEE5D3;--ink:#121A17;--soft:#46514A;--muted:#78837A;--sienna:#B9532A;--deep:#8E3D1D;--ok:#3F7A4E;--err:#A8321F;--warn:#8A6A1F;--line:rgba(23,19,15,.14)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:32px 14px;line-height:1.5}
+.card{max-width:760px;width:100%}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:600;font-size:28px;margin:0 0 8px}
+h2{font-family:Georgia,"Times New Roman",serif;font-weight:600;font-size:21px;margin:0 0 6px}
+p{color:var(--soft);font-size:14.5px;margin:6px 0}
+.box{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:24px;margin-bottom:16px}
+.step{border-top:1px solid var(--line);margin-top:22px;padding-top:18px}
+.step:first-of-type{border-top:none;margin-top:0;padding-top:0}
+label{display:block;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px;font-weight:600}
+input{width:100%;padding:12px;border:1px solid rgba(23,19,15,.2);border-radius:4px;background:#FBF7EE;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+button{margin-top:14px;padding:13px 18px;border:none;border-radius:4px;background:var(--sienna);color:#FFF7EF;font-size:15px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--deep);border:1px solid var(--line)}
+button.dark{background:var(--ink)}
+button:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row button{margin-top:0}
+.msg{margin-top:12px;font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;color:var(--soft)}
+.ok{color:var(--ok)}.err{color:var(--err)}.warn{color:var(--warn)}
+.out{margin-top:14px;padding:14px;background:#FBF7EE;border:1px solid rgba(23,19,15,.15);border-radius:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all;display:none}
+a{color:var(--deep)}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.tokens{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tok{padding:6px 10px;border:1px solid var(--line);border-radius:4px;background:#FBF7EE;font-family:ui-monospace,monospace;font-size:12px;cursor:pointer}
+.tok.sel{background:var(--sienna);color:#fff;border-color:var(--sienna)}
+.badge{display:inline-block;font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;border-radius:3px;background:var(--sienna);color:#fff;margin-bottom:10px}
+.wgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.wgrid label{margin-top:8px}
+.wtotal{margin-top:12px;font-family:ui-monospace,monospace;font-size:12.5px;color:var(--soft)}
+.wtotal.bad{color:var(--err);font-weight:700}
+
+.env-banner{margin-bottom:14px;padding:12px 14px;border:1px solid rgba(185,83,42,.45);background:#FBF1E8;border-radius:6px;font-size:13.5px;line-height:1.5;color:#6b3418}
+.env-banner b{color:var(--deep)}
+.env-banner .row{margin-top:8px}
+.wallet-box{border:1px solid var(--line);background:#FBF7EE;border-radius:6px;padding:14px;margin-top:10px}
+.wallet-status{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.5;color:var(--soft);margin-top:8px;word-break:break-word}
+.wallet-status.ok{color:var(--ok)}
+.wallet-status.err{color:var(--err)}
+.wallet-status.warn{color:var(--warn)}
+.wallet-picker{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.wallet-opt{display:inline-flex;align-items:center;gap:8px;margin-top:0;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-size:13px;font-weight:600;cursor:pointer}
+.wallet-opt:hover{border-color:var(--sienna)}
+.wallet-opt img{width:20px;height:20px;border-radius:4px;display:block}
+.wallet-box .row{margin-top:10px}
+.wallet-box .row button{margin-top:0}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="env-banner" id="envBanner" hidden></div>
+  <div class="box">
+    <span class="badge">Owner tools</span>
+    <h1>FlipVault V5</h1>
+    <p>Upgraded flip vault: one flip can now pay out an <b>NFT from the vault</b>, <b>points</b> (3, 6, 9, 12 or 15), or a <b>lose</b> (your NFT goes to the vault owner / treasury). On a points win the NFT is <b>never transferred</b> — it stays in the player's wallet. On an NFT win the vault sends a random NFT from its reserve and your NFT joins the reserve. All swap functions are kept.</p>
+    <p style="font-size:13px">Deploy one vault per collection (BELIEF and each partner collection). Then paste the vault address into Admin → Settings (BELIEF: Flip vault; partner: collection's Vault contract) and deploy the updated Apps Script backend.</p>
+  </div>
+
+  <div class="box">
+    <div class="step">
+      <h2>1. Deploy FlipVault V5</h2>
+      <p>Connect the wallet that should own the vault (lost NFTs go to this wallet).</p>
+      <div class="wallet-box">
+        <div class="row">
+          <button id="connectBtn" type="button">Connect wallet</button>
+          <button id="switchChainBtn" class="ghost" type="button" hidden>Switch to Robinhood Chain</button>
+        </div>
+        <div class="wallet-picker" id="walletPicker" hidden></div>
+        <div class="wallet-status" id="walletStatus">Not connected</div>
+      </div>
+      <label for="nft">NFT contract address</label>
+      <input id="nft" placeholder="0x… NFT collection contract" spellcheck="false">
+      <button id="deployBtn" type="button">Deploy vault</button>
+      <div id="deployMsg" class="msg"></div>
+      <div id="deployOut" class="out"></div>
+    </div>
+
+    <div class="step">
+      <h2>2. Set flip weights (on-chain)</h2>
+      <p>Percentages for lose, NFT win and each points tier. Must total 100% — losing must be the highest weight. Defaults: lose 55%, NFT win 5%, +3 pts 15%, +6 pts 12%, +9 pts 8%, +12 pts 3%, +15 pts 2%. If the vault reserve is empty, an NFT-win roll becomes a lose.</p>
+      <label for="wVault">Vault contract address</label>
+      <input id="wVault" placeholder="0x… deployed V5 vault" spellcheck="false">
+      <div class="wgrid">
+        <div><label for="wLose">Lose %</label><input id="wLose" type="number" min="1" max="100" step="1" value="55"></div>
+        <div><label for="wNft">NFT win %</label><input id="wNft" type="number" min="0" max="100" step="1" value="5"></div>
+        <div><label for="w3">+3 pts %</label><input id="w3" type="number" min="0" max="100" step="1" value="15"></div>
+        <div><label for="w6">+6 pts %</label><input id="w6" type="number" min="0" max="100" step="1" value="12"></div>
+        <div><label for="w9">+9 pts %</label><input id="w9" type="number" min="0" max="100" step="1" value="8"></div>
+        <div><label for="w12">+12 pts %</label><input id="w12" type="number" min="0" max="100" step="1" value="3"></div>
+        <div><label for="w15">+15 pts %</label><input id="w15" type="number" min="0" max="100" step="1" value="2"></div>
+      </div>
+      <div class="wtotal" id="wTotal">Total: 100%</div>
+      <button id="wBtn" type="button">Save weights on-chain</button>
+      <div id="wMsg" class="msg"></div>
+      <div id="wOut" class="out"></div>
+    </div>
+
+    <div class="step">
+      <h2>3. Fund your vault (NFT-win payouts &amp; swaps)</h2>
+      <p>Deposit NFTs into the vault reserve — this is what NFT-win flips and swaps pay out from. Points flips never use the reserve. The page approves the vault, then calls deposit() which moves the NFTs and registers them in the reserve.</p>
+      <label for="vault">Vault contract address</label>
+      <input id="vault" placeholder="0x… deployed vault" spellcheck="false">
+      <label for="ids">Token IDs to deposit (comma separated)</label>
+      <input id="ids" placeholder="1, 2, 3" spellcheck="false">
+      <div class="row" style="margin-top:10px">
+        <button id="loadNftsBtn" class="ghost" type="button">Load my NFTs</button>
+        <span class="hint" id="loadNftsHint" style="margin-top:0"></span>
+      </div>
+      <div id="tokenPills" class="tokens"></div>
+      <button id="fundBtn" type="button">Deposit NFTs into vault</button>
+      <div id="fundMsg" class="msg"></div>
+      <div id="fundOut" class="out"></div>
+      <hr style="border:none;border-top:1px solid var(--line);margin:18px 0">
+      <h3 style="margin:0 0 6px;font-size:15px">Already sent NFTs straight to the vault?</h3>
+      <p style="font-size:12.5px;margin:0 0 10px">NFTs transferred to the vault without deposit() are held by the contract but not registered in the reserve, so swaps can’t see them. Paste their token IDs below: this calls rescue(ids) back to the owner wallet, then deposits them properly.</p>
+      <label for="rescueIds">Token IDs stuck in the vault (comma separated)</label>
+      <input id="rescueIds" placeholder="30, 51, 68, …" spellcheck="false">
+      <button id="rescueBtn" class="dark" type="button">Rescue &amp; re-deposit into reserve</button>
+      <div id="rescueMsg" class="msg"></div>
+      <div id="rescueOut" class="out"></div>
+    </div>
+
+    <div class="step">
+      <h2>4. Withdraw NFTs</h2>
+      <label for="withdrawVault">Vault contract address</label>
+      <input id="withdrawVault" placeholder="0x… vault" spellcheck="false">
+      <label for="withdrawIds">Token IDs to withdraw</label>
+      <input id="withdrawIds" placeholder="1, 2, 3" spellcheck="false">
+      <button id="withdrawBtn" class="dark" type="button">Withdraw from vault</button>
+      <div id="withdrawMsg" class="msg"></div>
+      <div id="withdrawOut" class="out"></div>
+    </div>
+
+    <div class="step">
+      <h2>5. Verify on Blockscout</h2>
+      <p>Compiler 0.8.26, optimizer runs 200, EVM shanghai, license MIT, contract name <b>BeliefFlipVaultV5</b>.</p>
+      <div class="row">
+        <button id="dlJsonBtn" class="ghost" type="button">Download standard JSON</button>
+        <button id="dlSrcBtn" class="ghost" type="button">Download source .sol</button>
+      </div>
+      <label for="verifyVault">Vault contract address to verify</label>
+      <input id="verifyVault" placeholder="0x… vault" spellcheck="false">
+      <label for="verifyArgs">Constructor arguments (hex, no 0x)</label>
+      <input id="verifyArgs" placeholder="Filled automatically after deploy" spellcheck="false">
+      <button id="verifyBtn" type="button">Submit verification via Blockscout API</button>
+      <div id="verifyMsg" class="msg"></div>
+      <div id="verifyOut" class="out"></div>
+    </div>
+  </div>
+
+  <div class="box" style="padding:18px 24px">
+    <p style="font-size:12.5px;margin:0">Robinhood Chain · chain ID 4663 · BELIEF does not take custody of your vault — only the owner wallet can deposit, withdraw or change points weights. Points are awarded off-chain by the BELIEF backend after verifying the on-chain <span class="mono">FlipMixedResult</span> log, idempotent per transaction hash.</p>
+  </div>
+</div>
+
+<script src="/deploy-data.js?v=20261225-2"></script>
+<script src="/deploy.js?v=20261225-2"></script>
+</body>
+</html>

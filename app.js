@@ -5611,7 +5611,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   function renderVault() {
     if (!vaultIds.length) {
       const _vaddr = currentCollection().vault || (currentCollection().id === "belief" ? vaultAddr() : "");
-      S.vaultGrid.innerHTML = '<span class="token-empty">' + (!_vaddr ? "The vault is not set yet." : (vaultHeldUnregistered > 0 ? "The vault holds " + vaultHeldUnregistered + " NFT(s), but they are not registered in its reserve yet — the owner needs to rescue &amp; re-deposit them on the deploy page (/deploy-flipvault-v5.html) before swaps can use them." : "The vault has no NFTs to swap right now.")) + '</span>';
+      S.vaultGrid.innerHTML = '<span class="token-empty">' + (!_vaddr ? "The vault is not set yet." : (vaultHeldUnregistered > 0 ? "The vault holds " + vaultHeldUnregistered + " NFT(s), but they are not registered in its reserve yet — the owner needs to rescue &amp; re-deposit them on the deploy page (/deploy.html) before swaps can use them." : "The vault has no NFTs to swap right now.")) + '</span>';
       S.wantHint.textContent = "Pick one or more of the NFTs held in the vault below.";
       S.wantList.innerHTML = "";
       const pv0 = $("#swPreview"); if (pv0) pv0.innerHTML = "";
