@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261223-71">
-<link rel="stylesheet" href="theme.css?v=20261225-9">
+<link rel="stylesheet" href="theme.css?v=20261226-10">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 
 <style>
@@ -188,6 +188,7 @@
       <a class="nav-mgr" href="#roadmap">Roadmap</a>
       <a class="nav-mgr" href="#manager">Manager</a>
       <button class="nav-wallet" id="navWalletBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Wallet menu">Connect</button>
+      <button class="nav-burger" id="navBurgerBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navDrawer"><span></span><span></span><span></span></button>
       <a class="nav-cta nav-cta-claim" href="#claim">Claim spots</a>
       <a class="nav-cta nav-cta-deploy" href="/deploy" target="_blank" rel="noopener">Deploy contract</a>
       <a class="nav-cta" href="#activity"><span class="dot"></span>My Activities</a>
@@ -241,6 +242,42 @@
     <video id="reelVideo" autoplay loop muted playsinline preload="auto"></video>
   </div>
 </header>
+
+<!-- ===================== DESKTOP MENU DRAWER ===================== -->
+<div class="nav-drawer" id="navDrawer" aria-hidden="true">
+  <div class="nav-drawer-backdrop" data-drawer-close></div>
+  <aside class="nav-drawer-panel" role="dialog" aria-modal="true" aria-label="Site menu">
+    <div class="nav-drawer-head">
+      <span class="nav-drawer-title">Menu</span>
+      <button class="nav-drawer-close" type="button" aria-label="Close menu" data-drawer-close>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="nav-drawer-scroll" id="navDrawerScroll">
+      <span class="nav-drawer-group">Explore</span>
+      <a class="nav-drawer-link" href="#home" data-drawer-link><span>Home</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#claim" data-drawer-link><span>Claim spots</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#campaigns" data-drawer-link><span>Campaigns</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#stake" data-drawer-link><span>Stake</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#flip" data-drawer-link><span>Games</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#swap" data-drawer-link><span>Swap</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <span class="nav-drawer-group">Community</span>
+      <a class="nav-drawer-link" href="#announcements" data-drawer-link><span>Announcements</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#roadmap" data-drawer-link><span>Roadmap</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#activity" data-drawer-link><span>Activity</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#myclaims" data-drawer-link><span>My Claims</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <span class="nav-drawer-group">Build</span>
+      <a class="nav-drawer-link" href="#manager" data-drawer-link><span>Manager</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link" href="#admin" data-drawer-link><span>Admin</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="nav-drawer-link nav-drawer-ext" href="/deploy" target="_blank" rel="noopener"><span>Deploy contract</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
+      <div class="nav-drawer-foot">
+        <span class="chip-tag ok"><i></i>Robinhood Chain · 4,663</span>
+        <span class="chip-tag">beliefnft.site</span>
+      </div>
+    </div>
+  </aside>
+</div>
+
 
 <!-- ===================== STATS ===================== -->
 <section class="stats">
@@ -1725,7 +1762,7 @@ Stake your NFTs, earn points, and enjoy more benefits!</p>
 </nav>
 
 <script src="app.js?v=20261225-119"></script>
-<script src="flip3d.js?v=20261226-16" defer></script>
+<script src="flip3d.js?v=20261226-17" defer></script>
 <script src="sw-init.js?v=20261223-71"></script>
 <div class="bp-overlay" id="beliefPopup" role="dialog" aria-modal="true" aria-live="polite">
   <div class="bp-card" id="beliefPopupCard">
