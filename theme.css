@@ -446,5 +446,5 @@ a,button{touch-action:manipulation}
 .nav-drawer-link.on{background:var(--ink);color:#fff}
 .nav-drawer-link.on svg{opacity:1}
 .nav-drawer-foot{display:flex;flex-wrap:wrap;gap:8px;padding:20px 10px 0}
-body.drawer-open{overflow:hidden}
+/* The desktop drawer never locks page scrolling: the menu is a fixed overlay and the page must stay scrollable with the mouse wheel. */
 @media (prefers-reduced-motion:reduce){.nav-drawer-panel,.nav-drawer-backdrop,.nav-drawer-link{transition:none!important}}
