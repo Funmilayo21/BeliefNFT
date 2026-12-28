@@ -15,11 +15,11 @@
     try { document.documentElement.classList.toggle("belief-gate-open", !!on); } catch (e) {}
   }
   function hideGate() {
+    setOpenClass(false);
     if (!gate) return;
     gate.classList.remove("ts-gate-in");
     gate.hidden = true;
     gate.style.display = "none";
-    setOpenClass(false);
   }
   function showGate() {
     if (!gate) return;
@@ -166,6 +166,9 @@
     }
   };
 
+  window.addEventListener("pageshow", function () {
+    if (!gate || gate.hidden) setOpenClass(false);
+  });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

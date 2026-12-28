@@ -321,6 +321,7 @@ const CONFIG = {
       drawer.setAttribute("aria-hidden", "true");
       btn.setAttribute("aria-expanded", "false");
       document.body.classList.remove("drawer-open");
+      document.documentElement.classList.remove("drawer-open");
     }
     window.__navDrawerClose = close;
     btn.addEventListener("click", function (e) {
@@ -328,8 +329,26 @@ const CONFIG = {
       if (drawer.classList.contains("open")) close(); else open();
     });
     drawer.querySelectorAll("[data-drawer-close]").forEach(function (el) { el.addEventListener("click", close); });
-    drawer.querySelectorAll("[data-drawer-link]").forEach(function (a) { a.addEventListener("click", function () { setTimeout(close, 60); }); });
+    drawer.querySelectorAll("[data-drawer-link]").forEach(function (a) {
+      a.addEventListener("click", function () { close(); setTimeout(close, 60); });
+    });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && drawer.classList.contains("open")) close(); });
+    // Clicking anywhere outside the panel (or the burger) also closes the drawer.
+    document.addEventListener("click", function (e) {
+      if (!drawer.classList.contains("open")) return;
+      if (drawer.contains(e.target) || btn.contains(e.target)) return;
+      close();
+    });
+    // Never leave the drawer state behind on navigation / back-forward / bfcache restore.
+    window.addEventListener("hashchange", close);
+    window.addEventListener("popstate", close);
+    window.addEventListener("pageshow", close);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && !drawer.classList.contains("open")) {
+        document.body.classList.remove("drawer-open");
+        document.documentElement.classList.remove("drawer-open");
+      }
+    });
     // highlight the current page link
     function markActive() {
       var r = (window.currentRoute || "home");
@@ -3058,8 +3077,18 @@ function beliefSweep() {
 }
 function paintRoute(route) {
   const _prev = window.__lastPaintedRoute || "";
+  // Always close the desktop menu on any route paint (even when re-painting the same route),
+  // and clear any stale scroll-lock class that could block mouse-wheel scrolling.
+  try { if (window.__navDrawerClose) window.__navDrawerClose(); } catch (eD) {}
+  try {
+    document.body.classList.remove("drawer-open");
+    document.documentElement.classList.remove("drawer-open");
+    var _gateEl = document.getElementById("turnstileGate");
+    if (!_gateEl || _gateEl.hidden || _gateEl.style.display === "none") {
+      document.documentElement.classList.remove("belief-gate-open");
+    }
+  } catch (eL) {}
   if (_prev && _prev !== route) {
-    try { if (window.__navDrawerClose) window.__navDrawerClose(); } catch (eD) {}
     try { if (window.__navDrawerMark) window.__navDrawerMark(); } catch (eM) {}
     try { beliefSweep(); } catch (e) {}
   }
@@ -3110,6 +3139,7 @@ function paintRouteInner(route) {
   if (route === "campaign" && window.__campaignOnShow) window.__campaignOnShow(campaignSlugFromHash());
   if (route === "activity" && window.__activityOnShow) window.__activityOnShow();
   if (route === "myclaims" && window.__myclaimsOnShow) window.__myclaimsOnShow();
+  if (typeof window.__swapFloatSync === "function") { try { window.__swapFloatSync(); } catch (eF) {} }
 }
 
 function updateNavStyle() {
@@ -6999,24 +7029,42 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     };
   }
 
+  const floatBar = document.getElementById("swFloat");
+  const floatText = document.getElementById("swFloatText");
+  const floatBtn = document.getElementById("swFloatBtn");
+  // Keep the floating bar a direct child of <body> so no transformed/animated view ancestor
+  // can become its containing block and make it stick to the page content instead of the viewport.
+  if (floatBar && floatBar.parentNode !== document.body) {
+    try { document.body.appendChild(floatBar); } catch (e) {}
+  }
+  function swapActionInView() {
+    if (!S.swapBtn || !S.swapBtn.getBoundingClientRect) return false;
+    const r = S.swapBtn.getBoundingClientRect();
+    const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+    return r.bottom > 0 && r.top < vh;
+  }
+  function updateFloatBar(ev) {
+    if (!floatBar) return;
+    ev = ev || swapEvaluation();
+    const onSwapRoute = (typeof currentRoute === "undefined") || currentRoute === "swap";
+    const hasSel = giveIds.length > 0 || wantIds.length > 0;
+    // Show only while a selection exists, on the swap page, and the real Swap button is off-screen.
+    const show = onSwapRoute && !!account && hasSel && !swapActionInView();
+    floatBar.classList.toggle("on", show);
+    floatBar.setAttribute("aria-hidden", show ? "false" : "true");
+    if (floatText) floatText.textContent = ev.text || "";
+    if (floatBtn) {
+      floatBtn.disabled = !!busy;
+      floatBtn.textContent = busy ? "Swapping…" : (ev.ok ? "Swap NFTs" : "Check selection");
+    }
+  }
   function updateButtons() {
     const ev = swapEvaluation();
     const hasSel = giveIds.length > 0 || wantIds.length > 0;
     S.swapBtn.disabled = !(account && !busy && hasSel);
     S.summary.textContent = ev.text || "";
     S.summary.style.color = (account && ev.ok) ? "var(--ok)" : "";
-    const bar = document.getElementById("swFloat");
-    const btxt = document.getElementById("swFloatText");
-    const bbtn = document.getElementById("swFloatBtn");
-    if (bar) {
-      const on = !!account && hasSel;
-      bar.classList.toggle("on", on);
-      if (btxt) btxt.textContent = ev.ok ? ev.text : (ev.text || "");
-      if (bbtn) {
-        bbtn.disabled = !!busy;
-        bbtn.textContent = busy ? "Swapping…" : (ev.ok ? "Swap NFTs" : "Check selection");
-      }
-    }
+    updateFloatBar(ev);
   }
 
   function renderOwned() {
@@ -7401,8 +7449,10 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   S.connectBtn.addEventListener("click", connect);
   S.switchBtn.addEventListener("click", switchChain);
   S.swapBtn.addEventListener("click", doSwap);
-  var swFloatBtn = document.getElementById("swFloatBtn");
-  if (swFloatBtn) swFloatBtn.addEventListener("click", doSwap);
+  if (floatBtn) floatBtn.addEventListener("click", doSwap);
+  window.addEventListener("scroll", function () { updateFloatBar(); }, { passive: true });
+  window.addEventListener("resize", function () { updateFloatBar(); });
+  window.__swapFloatSync = function () { updateFloatBar(); };
 
   if (window.BeliefWallet) {
     window.BeliefWallet.onAccount((accts) => {
@@ -14561,13 +14611,64 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       '</div>' +
     '</div>';
   }
+  function captureAnnDrafts(root) {
+    var drafts = {}, focus = null;
+    if (!root) return { drafts: drafts, focus: focus };
+    root.querySelectorAll("[data-ann-reply-form]").forEach(function (f) {
+      var id = f.getAttribute("data-ann-reply-form");
+      var n = f.querySelector("[data-ann-reply-name]");
+      var t = f.querySelector("[data-ann-reply-text]");
+      var nv = n ? n.value : "", tv = t ? t.value : "";
+      if (nv || tv) drafts[id] = { name: nv, text: tv };
+    });
+    var a = document.activeElement;
+    if (a && root.contains(a) && a.matches && a.matches("[data-ann-reply-name],[data-ann-reply-text]")) {
+      var f2 = a.closest("[data-ann-reply-form]");
+      if (f2) focus = {
+        annId: f2.getAttribute("data-ann-reply-form"),
+        field: a.matches("[data-ann-reply-text]") ? "text" : "name",
+        start: typeof a.selectionStart === "number" ? a.selectionStart : null,
+        end: typeof a.selectionEnd === "number" ? a.selectionEnd : null
+      };
+    }
+    return { drafts: drafts, focus: focus };
+  }
+  function restoreAnnDrafts(root, snap) {
+    if (!root || !snap) return;
+    Object.keys(snap.drafts || {}).forEach(function (id) {
+      var f = root.querySelector('[data-ann-reply-form="' + String(id).replace(/"/g, '\\"') + '"]');
+      if (!f) return;
+      var d = snap.drafts[id];
+      var n = f.querySelector("[data-ann-reply-name]");
+      var t = f.querySelector("[data-ann-reply-text]");
+      if (n && !n.value) n.value = d.name || "";
+      if (t && !t.value) t.value = d.text || "";
+    });
+    var fo = snap.focus;
+    if (fo && fo.annId != null) {
+      var f2 = root.querySelector('[data-ann-reply-form="' + String(fo.annId).replace(/"/g, '\\"') + '"]');
+      var el = f2 && f2.querySelector(fo.field === "name" ? "[data-ann-reply-name]" : "[data-ann-reply-text]");
+      if (el) {
+        try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+        if (fo.start != null && el.setSelectionRange) {
+          try { el.setSelectionRange(fo.start, fo.end != null ? fo.end : fo.start); } catch (e3) {}
+        }
+      }
+    }
+  }
+  var _annSig = "";
+  var _annPaintedSig = "";
+  var _annLastHl = "";
+  var _homePaintedSig = "";
   function renderAnnouncements(highlightId) {
     var box = document.getElementById("annList");
     if (!box) return;
     if (!annList.length) {
       box.innerHTML = '<div class="token-empty">No announcements yet. Check back soon.</div>';
+      _annPaintedSig = _annSig;
       return;
     }
+    var snap = captureAnnDrafts(box);
     box.innerHTML = annList.map(function (a) {
       var hl = highlightId && String(a.id) === String(highlightId);
       return '<article class="ann-card' + (hl ? " hl" : "") + '" id="ann-' + esc(a.id) + '">' +
@@ -14576,13 +14677,15 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         reactRow(a) + repliesHtml(a) +
       '</article>';
     }).join("");
+    restoreAnnDrafts(box, snap);
+    _annPaintedSig = _annSig;
     try { if (document.getElementById("homeAnnList")) renderHomeNews(); } catch (e) {}
-    if (highlightId) {
+    if (highlightId && String(highlightId) !== String(_annLastHl)) {
+      _annLastHl = String(highlightId);
       var el = document.getElementById("ann-" + highlightId);
       if (el && el.scrollIntoView) setTimeout(function () { el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
     }
   }
-  var _annSig = "";
   async function loadAnnouncements(opts) {
     opts = opts || {};
     var box = document.getElementById("annList");
@@ -14596,7 +14699,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
     }
     if (box && !annList.length) box.innerHTML = '<div class="token-empty">Loading announcements…</div>';
     if (annList.length) {
-      if (box) renderAnnouncements(hashAnnId());
+      if (box && (_annPaintedSig !== _annSig || !box.querySelector(".ann-card"))) renderAnnouncements(hashAnnId());
       try { if (document.getElementById("homeAnnList")) renderHomeNews(); } catch (e0) {}
     }
     annMsg("");
@@ -14606,13 +14709,12 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       var next = r.announcements || [];
       var sig = JSON.stringify(next);
       if (sig === _annSig) {
-        if (box && annList.length) renderAnnouncements(hashAnnId());
-        try { if (document.getElementById("homeAnnList")) renderHomeNews(); } catch (e1) {}
+        // Nothing changed: leave the rendered list and any open reply composer untouched.
         return;
       }
-      // Don't wipe a reply/comment the visitor is currently typing.
+      // Don't wipe an inline reply edit that is currently in progress.
       var active = document.activeElement;
-      if (annList.length && active && box && box.contains(active) && /INPUT|TEXTAREA/.test(active.tagName || "")) return;
+      if (annList.length && active && box && box.contains(active) && active.matches && active.matches(".ann-reply-edit-input")) return;
       _annSig = sig;
       annList = next;
       renderAnnouncements(hashAnnId());
@@ -14678,6 +14780,8 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
       var r = await jsonp({ action: "replyAnnouncement", announcementId: rid, text: text, name: (nameEl ? nameEl.value : "").trim(), visitorId: visitorId() });
       if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t post your reply.");
       for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(rid)) { annList[i] = r.announcement; break; }
+      _annSig = JSON.stringify(annList);
+      if (textEl) textEl.value = "";
       saveAnnCache();
       annMsg("");
       try { if (document.getElementById("homeAnnList")) renderHomeNews(); } catch (eR) {}
@@ -14719,6 +14823,7 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         var r = await jsonp({ action: "editAnnouncementReply", replyId: replyId, text: val, visitorId: visitorId() });
         if (!r || !r.ok) throw new Error((r && r.error) || "Couldn’t update your reply.");
         for (var i = 0; i < annList.length; i++) if (String(annList[i].id) === String(annId)) { annList[i] = r.announcement; break; }
+        _annSig = JSON.stringify(annList);
         saveAnnCache();
         annMsg("");
         renderAnnouncements("");
@@ -14742,7 +14847,8 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
   function renderHomeNews() {
     var box = document.getElementById("homeAnnList");
     if (!box) return;
-    if (!annList.length) { box.innerHTML = '<div class="token-empty">No announcements yet.</div>'; return; }
+    if (!annList.length) { box.innerHTML = '<div class="token-empty">No announcements yet.</div>'; _homePaintedSig = _annSig; return; }
+    var snap = captureAnnDrafts(box);
     box.innerHTML = annList.slice(0, 3).map(function (a) {
       return '<article class="ann-card">' +
         '<div class="ann-head"><h2 class="ann-title">' + esc(a.title || "") + '</h2><span class="ann-date">' + esc(fmtDate(a.publishedAt)) + '</span></div>' +
@@ -14750,6 +14856,8 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         reactRow(a) + repliesHtml(a) +
       '</article>';
     }).join("");
+    restoreAnnDrafts(box, snap);
+    _homePaintedSig = _annSig;
   }
   function loadHomeNews(force) {
     var box = document.getElementById("homeAnnList");
@@ -14761,20 +14869,21 @@ if (currentRoute === "home" && location.hash && ROUTES.indexOf(location.hash.rep
         _annSig = JSON.stringify(annList);
       }
     }
-    if (annList.length) renderHomeNews();
-    else box.innerHTML = '<div class="token-empty">Loading announcements…</div>';
+    if (annList.length) {
+      if (_homePaintedSig !== _annSig || !box.querySelector(".ann-card")) renderHomeNews();
+    } else box.innerHTML = '<div class="token-empty">Loading announcements…</div>';
     return beliefPublicRead("listAnnouncements", { visitorId: visitorId() }, { force: !!force }).then(function (r) {
       if (r && r.ok) {
         var next = r.announcements || [];
         var sig = JSON.stringify(next);
         if (sig !== _annSig) {
           var active = document.activeElement;
-          if (annList.length && active && box.contains(active) && /INPUT|TEXTAREA/.test(active.tagName || "")) return;
+          if (annList.length && active && box.contains(active) && active.matches && active.matches(".ann-reply-edit-input")) return;
           _annSig = sig;
           annList = next;
           if (typeof renderAnnouncements === "function" && document.getElementById("annList") && currentRoute === "announcements") renderAnnouncements(hashAnnId());
+          renderHomeNews();
         }
-        renderHomeNews();
       } else if (box && !annList.length) box.innerHTML = '<div class="token-empty">Couldn’t load announcements.</div>';
     }).catch(function () {
       if (box && !annList.length) box.innerHTML = '<div class="token-empty">Couldn’t load announcements.</div>';
