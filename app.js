@@ -310,7 +310,16 @@ const CONFIG = {
     var drawer = document.getElementById("navDrawer");
     if (!btn || !drawer || btn.__drawerBound) return;
     btn.__drawerBound = true;
+    function clearScrollLocks() {
+      document.body.classList.remove("drawer-open");
+      document.documentElement.classList.remove("drawer-open");
+      try {
+        document.body.style.removeProperty("overflow");
+        document.documentElement.style.removeProperty("overflow");
+      } catch (e) {}
+    }
     function open() {
+      clearScrollLocks();
       drawer.classList.add("open");
       drawer.setAttribute("aria-hidden", "false");
       btn.setAttribute("aria-expanded", "true");
@@ -320,8 +329,7 @@ const CONFIG = {
       drawer.classList.remove("open");
       drawer.setAttribute("aria-hidden", "true");
       btn.setAttribute("aria-expanded", "false");
-      document.body.classList.remove("drawer-open");
-      document.documentElement.classList.remove("drawer-open");
+      clearScrollLocks();
     }
     window.__navDrawerClose = close;
     btn.addEventListener("click", function (e) {
@@ -333,6 +341,54 @@ const CONFIG = {
       a.addEventListener("click", function () { close(); setTimeout(close, 60); });
     });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && drawer.classList.contains("open")) close(); });
+    var panel = drawer.querySelector(".nav-drawer-panel");
+    var scroller = drawer.querySelector(".nav-drawer-scroll");
+    function wheelDelta(e) {
+      var dy = Number(e.deltaY) || 0;
+      if (e.deltaMode === 1) dy *= 16;
+      else if (e.deltaMode === 2) dy *= (window.innerHeight || 600);
+      return dy;
+    }
+    // Mouse wheel / trackpad over the drawer list must always scroll the list itself.
+    // Over the transparent backdrop (or at the list's edge) the event is left alone so the page can scroll.
+    drawer.addEventListener("wheel", function (e) {
+      if (!drawer.classList.contains("open")) return;
+      if (!scroller || !panel || !panel.contains(e.target)) return;
+      var dy = wheelDelta(e);
+      if (!dy) return;
+      var max = scroller.scrollHeight - scroller.clientHeight;
+      if (max <= 1) return;
+      var before = scroller.scrollTop;
+      var next = Math.max(0, Math.min(max, before + dy));
+      if (next === before) return;
+      e.preventDefault();
+      scroller.scrollTop = next;
+    }, { passive: false });
+    // Keyboard arrows / PageUp / PageDown / Home / End scroll the open menu list too.
+    document.addEventListener("keydown", function (e) {
+      if (!drawer.classList.contains("open")) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      var k = e.key;
+      if (k !== "ArrowDown" && k !== "ArrowUp" && k !== "PageDown" && k !== "PageUp" && k !== "Home" && k !== "End") return;
+      var t = e.target;
+      if (t && t.tagName && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+      if (!scroller) return;
+      var max = scroller.scrollHeight - scroller.clientHeight;
+      if (max <= 1) return;
+      var page = Math.max(120, scroller.clientHeight * 0.85);
+      var before = scroller.scrollTop;
+      var next = before;
+      if (k === "ArrowDown") next = before + 48;
+      else if (k === "ArrowUp") next = before - 48;
+      else if (k === "PageDown") next = before + page;
+      else if (k === "PageUp") next = before - page;
+      else if (k === "Home") next = 0;
+      else if (k === "End") next = max;
+      next = Math.max(0, Math.min(max, next));
+      if (next === before) return; // at an edge: let the page scroll natively
+      e.preventDefault();
+      scroller.scrollTop = next;
+    });
     // Clicking anywhere outside the panel (or the burger) also closes the drawer.
     document.addEventListener("click", function (e) {
       if (!drawer.classList.contains("open")) return;
@@ -344,10 +400,7 @@ const CONFIG = {
     window.addEventListener("popstate", close);
     window.addEventListener("pageshow", close);
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden && !drawer.classList.contains("open")) {
-        document.body.classList.remove("drawer-open");
-        document.documentElement.classList.remove("drawer-open");
-      }
+      if (!document.hidden && !drawer.classList.contains("open")) clearScrollLocks();
     });
     // highlight the current page link
     function markActive() {
@@ -3083,6 +3136,8 @@ function paintRoute(route) {
   try {
     document.body.classList.remove("drawer-open");
     document.documentElement.classList.remove("drawer-open");
+    document.body.style.removeProperty("overflow");
+    document.documentElement.style.removeProperty("overflow");
     var _gateEl = document.getElementById("turnstileGate");
     if (!_gateEl || _gateEl.hidden || _gateEl.style.display === "none") {
       document.documentElement.classList.remove("belief-gate-open");
