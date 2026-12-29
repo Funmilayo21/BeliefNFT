@@ -1760,7 +1760,10 @@ function normalizeProjects(list) {
       };
       if (ty === "tag") item.tagCount = Math.max(1, Math.min(10, Math.floor(Number(t.tagCount) || 1)));
       if (ty === "discord") {
-        item.role = String(t.role || "").trim().slice(0, 100);
+        item.role = String(t.role || "").trim().slice(0, 400);
+        item.roleId = String(t.roleId || "").trim().slice(0, 400);
+        item.guildId = String(t.guildId || "").trim();
+        item.guildName = String(t.guildName || "").trim();
         item.verify = !(t.verify === false || t.verify === "false" || t.verify === 0 || t.verify === "0");
       }
       return item;
@@ -2399,7 +2402,10 @@ function normalizeSettings(s) {
       };
       if (ty === "tag") item.tagCount = Math.max(1, Math.min(10, Math.floor(Number(t.tagCount) || 1)));
       if (ty === "discord") {
-        item.role = String(t.role || "").trim().slice(0, 100);
+        item.role = String(t.role || "").trim().slice(0, 400);
+        item.roleId = String(t.roleId || "").trim().slice(0, 400);
+        item.guildId = String(t.guildId || "").trim();
+        item.guildName = String(t.guildName || "").trim();
         item.verify = !(t.verify === false || t.verify === "false" || t.verify === 0 || t.verify === "0");
       }
       return item;
@@ -7899,15 +7905,28 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     }
     wrap.innerHTML = tasks.map((t, i) => {
       const isDiscord = t.type === "discord";
-      return '<div class="task-edit" data-idx="' + i + '">' +
+      const gid = String(t.guildId || "");
+      const guild = adGuildById(gid);
+      const joinOnly = isDiscord && gid && (!guild || adGuildJoinOnly(guild));
+      const verifyOn = t.verify === false ? false : (joinOnly ? false : true);
+      const noteText = !isDiscord ? "" : joinOnly
+        ? (guild && guild.botIn === false
+            ? "Join only (no role required) — the bot isn’t in this server."
+            : (guild && guild.canManage === false
+                ? "Join only (no role required) — no role permission in this server."
+                : "Join only (no role required) — this server isn’t in your connected Discord list."))
+        : (gid ? "" : "Pick a server to load its roles, or leave it empty for join-only (no role required).");
+      return '<div class="task-edit" data-idx="' + i + '" data-guild-id="' + esc(gid) + '" data-guild-name="' + esc(t.guildName || "") + '">' +
         '<span class="tnum">' + String(i + 1).padStart(2, "0") + '</span>' +
-        '<span class="tlabel tlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: t.role || "" })) + '</span>' +
+        '<span class="tlabel tlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: joinOnly ? "" : (t.role || "") })) + '</span>' +
         '<input class="input turl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" aria-label="Task link URL">' +
-        '<select class="input ttype" aria-label="Task type">' +
+        '<select class="input ttype" data-af="type" aria-label="Task type">' +
           TASK_TYPES.map((v) => '<option value="' + v + '"' + (t.type === v ? " selected" : "") + '>' + v + '</option>').join("") +
         '</select>' +
-        '<input class="input trole" type="text" value="' + esc(t.role || "") + '" placeholder="Discord role (optional)" aria-label="Discord role"' + (isDiscord ? "" : " hidden") + '>' +
-        '<label class="tverifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" class="tverify"' + (t.verify === false ? "" : " checked") + '> Verify</label>' +
+        '<select class="input tguild" data-af="guild" aria-label="Discord server"' + (isDiscord ? "" : " hidden") + '>' + adServerOptionsHtml(gid, t.guildName || "") + '</select>' +
+        '<select class="input trole" data-af="role" multiple size="4" aria-label="Required Discord role" data-saved-role="' + esc(t.role || "") + '" data-saved-role-id="' + esc(t.roleId || "") + '"' + (isDiscord ? "" : " hidden") + (joinOnly ? " disabled" : "") + '>' + (joinOnly ? '<option value="">No role / join only</option>' : adRowRoleOptionsHtml(t)) + '</select>' +
+        '<span class="copy-hint textnote" data-af="note" style="margin:0"' + (isDiscord ? "" : " hidden") + '>' + esc(noteText) + '</span>' +
+        '<label class="tverifywrap" data-af="verifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" class="tverify" data-af="verify"' + (verifyOn ? " checked" : "") + (joinOnly ? " disabled" : "") + '> Verify</label>' +
         '<div class="tbtns">' +
           '<button class="icon-btn" type="button" data-act="up" title="Move up" aria-label="Move up">↑</button>' +
           '<button class="icon-btn" type="button" data-act="down" title="Move down" aria-label="Move down">↓</button>' +
@@ -7915,6 +7934,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         '</div>' +
       '</div>';
     }).join("");
+    adInitTaskRows();
   }
 
   function renderProjectsEditor() {
@@ -7963,17 +7983,30 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         '<div class="pbtns"><button class="icon-btn danger" type="button" data-pact="del" title="Remove project" aria-label="Remove project">✕</button></div>' +
       '</div>' +
       '<div class="project-tasks">' +
-        '<div class="pt-head"><span>Tasks for this project</span><button class="btn btn-ghost btn-sm" type="button" data-pact="addtask">+ Add task</button></div>' +
+        '<div class="pt-head"><span>Tasks for this project</span><span class="row" style="gap:6px"><button class="btn btn-ghost btn-sm" type="button" data-pact="addtask">+ Add task</button><button class="btn btn-ghost btn-sm" type="button" data-pact="adddiscordtask">+ Add Discord server</button></span></div>' +
         ((p.tasks || []).length ? (p.tasks || []).map((t, j) => {
           const isDiscord = t.type === "discord";
-          return '<div class="ptask" data-tidx="' + j + '">' +
-            '<span class="ptlabel ptlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: t.role || "" })) + '</span>' +
+          const gid = String(t.guildId || "");
+          const guild = adGuildById(gid);
+          const joinOnly = isDiscord && gid && (!guild || adGuildJoinOnly(guild));
+          const verifyOn = t.verify === false ? false : (joinOnly ? false : true);
+          const noteText = !isDiscord ? "" : joinOnly
+            ? (guild && guild.botIn === false
+                ? "Join only (no role required) — the bot isn’t in this server."
+                : (guild && guild.canManage === false
+                    ? "Join only (no role required) — no role permission in this server."
+                    : "Join only (no role required) — this server isn’t in your connected Discord list."))
+            : (gid ? "" : "Pick a server to load its roles, or leave it empty for join-only (no role required).");
+          return '<div class="ptask" data-tidx="' + j + '" data-guild-id="' + esc(gid) + '" data-guild-name="' + esc(t.guildName || "") + '">' +
+            '<span class="ptlabel ptlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: joinOnly ? "" : (t.role || "") })) + '</span>' +
             '<input class="input pturl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)") + '" aria-label="Task link">' +
-            '<select class="input pttype" aria-label="Task type">' +
+            '<select class="input pttype" data-af="type" aria-label="Task type">' +
               ['follow', 'like', 'repost', 'comment', 'tag', 'discord', 'telegram', 'other'].map((v) => '<option value="' + v + '"' + (t.type === v ? " selected" : "") + '>' + v + '</option>').join("") +
             '</select>' +
-            '<input class="input ptrole" type="text" value="' + esc(t.role || "") + '" placeholder="Discord role (optional)" aria-label="Discord role"' + (isDiscord ? "" : " hidden") + '>' +
-            '<label class="ptverifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" class="ptverify"' + (t.verify === false ? "" : " checked") + '> Verify</label>' +
+            '<select class="input ptguild" data-af="guild" aria-label="Discord server"' + (isDiscord ? "" : " hidden") + '>' + adServerOptionsHtml(gid, t.guildName || "") + '</select>' +
+            '<select class="input ptrole" data-af="role" multiple size="4" aria-label="Required Discord role" data-saved-role="' + esc(t.role || "") + '" data-saved-role-id="' + esc(t.roleId || "") + '"' + (isDiscord ? "" : " hidden") + (joinOnly ? " disabled" : "") + '>' + (joinOnly ? '<option value="">No role / join only</option>' : adRowRoleOptionsHtml(t)) + '</select>' +
+            '<span class="copy-hint ptextnote" data-af="note" style="margin:0"' + (isDiscord ? "" : " hidden") + '>' + esc(noteText) + '</span>' +
+            '<label class="ptverifywrap" data-af="verifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" class="ptverify" data-af="verify"' + (verifyOn ? " checked" : "") + (joinOnly ? " disabled" : "") + '> Verify</label>' +
             '<button class="icon-btn danger" type="button" data-pact="deltask" title="Remove task" aria-label="Remove task">✕</button>' +
           '</div>';
         }).join("") : '<p class="sub" style="margin:6px 0 0;font-size:13px">No extra tasks yet. Every project always asks holders to follow @' + esc(CONFIG.handle.replace(/^@+/, "")) + ' on X.</p>') +
@@ -7981,6 +8014,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       '</div>'
     ).join("");
     updateProjectBurnHints();
+    adInitTaskRows();
   }
 
   function updateProjectBurnHints() {
@@ -8014,15 +8048,30 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const row = block.querySelector(".project-edit");
       const tasks = $$(".ptask", block).map((tr, j) => {
         const ty = tr.querySelector(".pttype").value;
-        const role = tr.querySelector(".ptrole") ? tr.querySelector(".ptrole").value.trim().slice(0, 100) : "";
+        const roleEl = tr.querySelector(".ptrole");
+        const guildEl = tr.querySelector(".ptguild");
+        const joinOnly = tr.dataset.rolesState === "join_only" || !!(roleEl && roleEl.disabled);
+        const role = joinOnly ? "" : adRoleValue(roleEl).slice(0, 400);
+        const roleId = joinOnly ? "" : Array.from((roleEl && roleEl.selectedOptions) || []).map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
         const verifyEl = tr.querySelector(".ptverify");
+        const verify = verifyEl ? (!!verifyEl.checked && !verifyEl.disabled) : true;
         const t = {
           id: (adSettings.projects[i] && adSettings.projects[i].tasks && adSettings.projects[i].tasks[j] && adSettings.projects[i].tasks[j].id) || ("ptask-" + Date.now() + "-" + i + "-" + j),
           label: autoTaskLabel(ty, tr.querySelector(".pturl").value.trim(), 1, { role: role }),
           url: tr.querySelector(".pturl").value.trim(),
           type: ty
         };
-        if (ty === "discord") { t.role = role; t.verify = verifyEl ? !!verifyEl.checked : true; }
+        if (ty === "discord") {
+          t.role = role;
+          t.roleId = roleId;
+          t.verify = verify;
+          const gid = guildEl ? String(guildEl.value || "") : (tr.dataset.guildId || "");
+          if (gid) {
+            const opt = guildEl && guildEl.selectedIndex >= 0 ? guildEl.options[guildEl.selectedIndex] : null;
+            t.guildId = gid;
+            t.guildName = (opt && opt.dataset ? opt.dataset.guildName : "") || tr.dataset.guildName || (adGuildById(gid) || {}).name || gid;
+          }
+        }
         return t;
       }).filter((t) => t.label);
       return {
@@ -8153,15 +8202,30 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   function readSettingsForm() {
     const tasks = $$("#adTaskRows .task-edit").map((row, i) => {
       const ty = row.querySelector(".ttype").value;
-      const role = row.querySelector(".trole") ? row.querySelector(".trole").value.trim().slice(0, 100) : "";
+      const roleEl = row.querySelector(".trole");
+      const guildEl = row.querySelector(".tguild");
+      const joinOnly = row.dataset.rolesState === "join_only" || !!(roleEl && roleEl.disabled);
+      const role = joinOnly ? "" : adRoleValue(roleEl).slice(0, 400);
+      const roleId = joinOnly ? "" : Array.from((roleEl && roleEl.selectedOptions) || []).map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
       const verifyEl = row.querySelector(".tverify");
+      const verify = verifyEl ? (!!verifyEl.checked && !verifyEl.disabled) : true;
       const t = {
         id: (adSettings.tasks[i] && adSettings.tasks[i].id) || ("task-" + Date.now() + "-" + i),
         label: autoTaskLabel(ty, row.querySelector(".turl").value.trim(), 1, { role: role }),
         url: row.querySelector(".turl").value.trim(),
         type: ty
       };
-      if (ty === "discord") { t.role = role; t.verify = verifyEl ? !!verifyEl.checked : true; }
+      if (ty === "discord") {
+        t.role = role;
+        t.roleId = roleId;
+        t.verify = verify;
+        const gid = guildEl ? String(guildEl.value || "") : (row.dataset.guildId || "");
+        if (gid) {
+          const opt = guildEl && guildEl.selectedIndex >= 0 ? guildEl.options[guildEl.selectedIndex] : null;
+          t.guildId = gid;
+          t.guildName = (opt && opt.dataset ? opt.dataset.guildName : "") || row.dataset.guildName || (adGuildById(gid) || {}).name || gid;
+        }
+      }
       return t;
     }).filter((t) => t.label);
     return {
@@ -8656,6 +8720,222 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   let _adDiscordDiag = null;
   let _adDiscordRoles = [];
   let _adRoleTickets = [];
+  let _adGuildRolesCache = {};
+  let _adGuildRolePromises = {};
+  function adGuildById(gid) {
+    gid = String(gid || "");
+    if (!gid) return null;
+    return (_adDiscordGuilds || []).find((g) => String(g.id) === gid) || null;
+  }
+  function adGuildJoinOnly(g) { return !g || g.botIn === false || g.canManage === false; }
+  function adRoleCsv(v) { return String(v || "").split(",").map((x) => x.trim()).filter(Boolean); }
+  function adRoleValue(el) {
+    if (!el) return "";
+    if (el.multiple) return Array.from(el.selectedOptions || []).map((o) => o.value).filter(Boolean).join(",");
+    return (el.value || "").trim();
+  }
+  function adReadGuildRoles(gid) {
+    gid = String(gid || "");
+    if (!gid) return null;
+    if (_adGuildRolesCache[gid] && _adGuildRolesCache[gid].status === "ok") return _adGuildRolesCache[gid].roles;
+    try {
+      const raw = JSON.parse(localStorage.getItem("belief_dc_roles_" + gid) || "null");
+      if (Array.isArray(raw) && raw.length) {
+        _adGuildRolesCache[gid] = { status: "ok", roles: raw };
+        return raw;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function adRoleOptionsForRow(selectedCsv, selectedIdCsv, roles) {
+    const vals = adRoleCsv(selectedCsv);
+    const ids = adRoleCsv(selectedIdCsv).map((x) => x.toLowerCase());
+    const want = vals.map((x) => x.toLowerCase());
+    const list = Array.isArray(roles) ? roles : [];
+    const roleIds = list.map((r) => String(r.id).toLowerCase());
+    const names = list.map((r) => String(r.name).toLowerCase());
+    let html = '<option value="">No role / join only</option>';
+    list.forEach((ro) => {
+      const picked = ids.indexOf(String(ro.id).toLowerCase()) >= 0 || want.indexOf(String(ro.name).toLowerCase()) >= 0;
+      html += '<option value="' + esc(ro.name) + '" data-role-id="' + esc(ro.id) + '"' + (picked ? " selected" : "") + '>' + esc(ro.name) + '</option>';
+    });
+    vals.forEach((v, idx) => {
+      if (roleIds.indexOf(v.toLowerCase()) < 0 && names.indexOf(v.toLowerCase()) < 0) {
+        const rid = ids[idx] || "";
+        html += '<option value="' + esc(v) + '"' + (rid ? ' data-role-id="' + esc(rid) + '"' : "") + ' selected>' + esc(v) + '</option>';
+      }
+    });
+    return html;
+  }
+  function adRowRoleOptionsHtml(t) {
+    const gid = String((t && t.guildId) || "");
+    const guild = adGuildById(gid);
+    if (gid && guild && adGuildJoinOnly(guild)) return '<option value="">No role / join only</option>';
+    const roles = gid ? (adReadGuildRoles(gid) || []) : [];
+    return adRoleOptionsForRow((t && t.role) || "", (t && t.roleId) || "", roles);
+  }
+  function adServerOptionsHtml(selectedId, selectedName) {
+    selectedId = String(selectedId || "");
+    const list = _adDiscordGuilds || [];
+    let html = '<option value="">' + (list.length ? "— Choose a server —" : "— Connect Discord to list servers —") + '</option>';
+    let found = false;
+    list.forEach((g) => {
+      const joinOnly = adGuildJoinOnly(g);
+      const label = String(g.name || g.id) + (g.botIn === false ? " (join only — bot not in server)" : (g.canManage === false ? " (join only — no role permission)" : ""));
+      if (String(g.id) === selectedId) found = true;
+      html += '<option value="' + esc(g.id) + '" data-guild-name="' + esc(g.name || g.id) + '"' + (joinOnly ? ' data-join-only="1"' : "") + (String(g.id) === selectedId ? " selected" : "") + '>' + esc(label) + '</option>';
+    });
+    if (selectedId && !found) {
+      html += '<option value="' + esc(selectedId) + '" data-guild-name="' + esc(selectedName || selectedId) + '" selected>' + esc(selectedName || ("Server " + selectedId)) + ' (saved)</option>';
+    }
+    return html;
+  }
+  function adSetRowJoinOnly(row, message) {
+    row.dataset.rolesState = "join_only";
+    const roleEl = row.querySelector('[data-af="role"]');
+    const verifyEl = row.querySelector('[data-af="verify"]');
+    const vwrap = row.querySelector('[data-af="verifywrap"]');
+    const note = row.querySelector('[data-af="note"]');
+    if (roleEl) { roleEl.innerHTML = '<option value="">No role / join only</option>'; roleEl.value = ""; roleEl.disabled = true; }
+    if (verifyEl) { verifyEl.checked = false; verifyEl.disabled = true; }
+    if (vwrap) vwrap.hidden = false;
+    if (note) { note.hidden = false; note.textContent = message || "Join only (no role required) — the bot isn’t connected to this server or can’t assign roles here."; }
+  }
+  function adSetRowRolesUi(row, gid, state) {
+    const roleEl = row.querySelector('[data-af="role"]');
+    const verifyEl = row.querySelector('[data-af="verify"]');
+    const vwrap = row.querySelector('[data-af="verifywrap"]');
+    const note = row.querySelector('[data-af="note"]');
+    const guild = adGuildById(gid);
+    if (!gid) {
+      row.dataset.rolesState = "none";
+      const savedRole = roleEl ? (roleEl.dataset.savedRole || "") : "";
+      const savedRoleId = roleEl ? (roleEl.dataset.savedRoleId || "") : "";
+      if (roleEl) { roleEl.innerHTML = adRoleOptionsForRow(savedRole, savedRoleId, []); roleEl.disabled = false; }
+      if (verifyEl) verifyEl.disabled = false;
+      if (vwrap) vwrap.hidden = false;
+      if (note) { note.hidden = false; note.textContent = "Pick a server to load its roles, or leave it empty for join-only (no role required)."; }
+      return;
+    }
+    if (!guild) { adSetRowJoinOnly(row, "Join only (no role required) — this server isn’t in your connected Discord list."); return; }
+    if (adGuildJoinOnly(guild)) {
+      adSetRowJoinOnly(row, guild.botIn === false
+        ? "Join only (no role required) — the bot isn’t in this server, so no role can be checked."
+        : "Join only (no role required) — you don’t have role permission in this server.");
+      return;
+    }
+    if (state === "loading") {
+      row.dataset.rolesState = "loading";
+      if (roleEl) { roleEl.innerHTML = '<option value="">Loading roles…</option>'; roleEl.disabled = true; }
+      if (verifyEl) verifyEl.disabled = true;
+      if (vwrap) vwrap.hidden = false;
+      if (note) { note.hidden = false; note.textContent = "Loading roles for this server…"; }
+      return;
+    }
+    if (state === "error") { adSetRowJoinOnly(row, "Join only (no role required) — couldn’t load roles for this server."); return; }
+    row.dataset.rolesState = "ok";
+    const roles = adReadGuildRoles(gid) || [];
+    const savedRole = roleEl ? (roleEl.dataset.savedRole || "") : "";
+    const savedRoleId = roleEl ? (roleEl.dataset.savedRoleId || "") : "";
+    if (roleEl) { roleEl.innerHTML = adRoleOptionsForRow(savedRole, savedRoleId, roles); roleEl.disabled = false; }
+    if (verifyEl) verifyEl.disabled = false;
+    if (vwrap) vwrap.hidden = false;
+    if (note) {
+      note.hidden = false;
+      note.textContent = roles.length
+        ? "Roles loaded for this server only. Pick a required role, or “No role / join only”."
+        : "Join only (no role required) — no assignable roles were found in this server.";
+    }
+  }
+  function adApplyRowRoleSelection(row) {
+    const roleEl = row.querySelector('[data-af="role"]');
+    if (!roleEl || roleEl.disabled) return;
+    const vals = Array.from(roleEl.selectedOptions || []).map((o) => o.value).filter(Boolean);
+    if (!vals.length) Array.from(roleEl.options).forEach((o) => { if (o.value) o.selected = false; });
+    else Array.from(roleEl.options).forEach((o) => { if (!o.value) o.selected = false; });
+    const selected = Array.from(roleEl.selectedOptions || []).filter((o) => o.value);
+    roleEl.dataset.savedRole = selected.map((o) => o.value).join(",");
+    roleEl.dataset.savedRoleId = selected.map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
+  }
+  async function adLoadGuildRolesForRow(row, gid, force) {
+    gid = String(gid || "");
+    const roleEl = row.querySelector('[data-af="role"]');
+    if (roleEl && !roleEl.disabled) {
+      roleEl.dataset.savedRole = adRoleValue(roleEl);
+      roleEl.dataset.savedRoleId = Array.from(roleEl.selectedOptions || []).map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
+    }
+    if (!gid) { adSetRowRolesUi(row, "", "none"); return; }
+    const guild = adGuildById(gid);
+    if (!guild || adGuildJoinOnly(guild)) { adSetRowRolesUi(row, gid, "join_only"); return; }
+    const cached = adReadGuildRoles(gid);
+    if (cached && !force) { adSetRowRolesUi(row, gid, "ok"); return; }
+    adSetRowRolesUi(row, gid, "loading");
+    let p = _adGuildRolePromises[gid];
+    if (!p) {
+      p = adminApi({ action: "adminDiscordRoles", guildId: gid }).then((r) => {
+        if (r && r.ok && Array.isArray(r.roles)) {
+          _adGuildRolesCache[gid] = { status: "ok", roles: r.roles };
+          adDcCacheSet("belief_dc_roles_" + gid, r.roles);
+          return { ok: true, roles: r.roles };
+        }
+        return { ok: false, error: (r && r.error) || "Couldn’t load roles." };
+      }).catch((e) => ({ ok: false, error: (e && e.message) || "Couldn’t load roles." })).finally(() => { delete _adGuildRolePromises[gid]; });
+      _adGuildRolePromises[gid] = p;
+    }
+    const res = await p;
+    $$("#adTaskRows .task-edit, #adProjectRows .ptask").forEach((r) => {
+      const gsel = r.querySelector('[data-af="guild"]');
+      const curGid = gsel ? String(gsel.value || "") : "";
+      if (curGid !== gid) return;
+      if (res && res.ok) adSetRowRolesUi(r, gid, "ok");
+      else adSetRowRolesUi(r, gid, "error");
+    });
+  }
+  function adRefreshTaskServerSelects() {
+    $$("#adTaskRows .task-edit, #adProjectRows .ptask").forEach((row) => {
+      const typeEl = row.querySelector(".ttype, .pttype");
+      const gsel = row.querySelector('[data-af="guild"]');
+      if (!gsel || !typeEl || typeEl.value !== "discord") return;
+      const cur = gsel.value || row.dataset.guildId || "";
+      const opt = gsel.options[gsel.selectedIndex];
+      const curName = row.dataset.guildName || (opt && opt.dataset ? opt.dataset.guildName : "") || "";
+      gsel.innerHTML = adServerOptionsHtml(cur, curName);
+      if (cur) {
+        row.dataset.guildId = cur;
+        const g = adGuildById(cur);
+        row.dataset.guildName = g ? (g.name || cur) : (curName || cur);
+        if (!_adGuildRolesCache[cur] && g && !adGuildJoinOnly(g)) adLoadGuildRolesForRow(row, cur, false);
+        else if (g && adGuildJoinOnly(g)) adSetRowRolesUi(row, cur, "join_only");
+        else if (_adGuildRolesCache[cur] && _adGuildRolesCache[cur].status === "ok") adSetRowRolesUi(row, cur, "ok");
+      } else {
+        adSetRowRolesUi(row, "", "none");
+      }
+    });
+  }
+  function adRefreshTaskRoleSelects() {
+    $$("#adTaskRows .task-edit, #adProjectRows .ptask").forEach((row) => {
+      const typeEl = row.querySelector(".ttype, .pttype");
+      const gsel = row.querySelector('[data-af="guild"]');
+      const roleEl = row.querySelector('[data-af="role"]');
+      if (!roleEl || !typeEl || typeEl.value !== "discord") return;
+      const gid = gsel ? String(gsel.value || "") : String(row.dataset.guildId || "");
+      if (gid && _adGuildRolesCache[gid] && _adGuildRolesCache[gid].status === "ok") adSetRowRolesUi(row, gid, "ok");
+    });
+  }
+  function adInitTaskRows() {
+    $$("#adTaskRows .task-edit, #adProjectRows .ptask").forEach((row) => {
+      const typeEl = row.querySelector(".ttype, .pttype");
+      if (!typeEl || typeEl.value !== "discord") return;
+      const gsel = row.querySelector('[data-af="guild"]');
+      const gid = gsel ? String(gsel.value || "") : "";
+      if (!gid) { adSetRowRolesUi(row, "", "none"); return; }
+      const g = adGuildById(gid);
+      if (_adGuildRolesCache[gid] && _adGuildRolesCache[gid].status === "ok") adSetRowRolesUi(row, gid, "ok");
+      else if (g && adGuildJoinOnly(g)) adSetRowRolesUi(row, gid, "join_only");
+      else if (g) adLoadGuildRolesForRow(row, gid, false);
+      else adSetRowRolesUi(row, gid, "join_only");
+    });
+  }
   function adFillDiscordServers(selectedId, placeholder) {
     const sel = $("#adDiscordServerSelect");
     if (!sel) return;
@@ -8770,10 +9050,10 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     if (!guildId) return;
     const ck = "belief_dc_roles_" + guildId;
     const cached = adDcCacheGet(ck, []);
-    if (Array.isArray(cached) && cached.length) { _adDiscordRoles = cached; adFillDiscordRoles(); }
+    if (Array.isArray(cached) && cached.length) { _adDiscordRoles = cached; _adGuildRolesCache[String(guildId)] = { status: "ok", roles: _adDiscordRoles }; adFillDiscordRoles(); adRefreshTaskRoleSelects(); }
     try {
       const r = await adminApi({ action: "adminDiscordRoles", guildId: guildId });
-      if (r && r.ok) { _adDiscordRoles = r.roles || []; adDcCacheSet(ck, _adDiscordRoles); adFillDiscordRoles(); }
+      if (r && r.ok) { _adDiscordRoles = r.roles || []; _adGuildRolesCache[String(guildId)] = { status: "ok", roles: _adDiscordRoles }; adDcCacheSet(ck, _adDiscordRoles); adFillDiscordRoles(); adRefreshTaskRoleSelects(); }
       else {
         const box = $("#adDiscordMsg");
         if (box) { box.innerHTML = adDiscordErrHtml(r && r.error ? r : { error: "Couldn’t load roles." }); box.className = "msg show err"; box.style.marginTop = "0"; }
@@ -8848,6 +9128,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         _adConnWasConnected = false;
         _adDiscordGuilds = [];
         _adDiscordChannels = [];
+        adRefreshTaskServerSelects();
         if (stateEl) stateEl.textContent = "Not connected — connect your Discord to list your servers.";
         if (st && st.error) adDiscordMsg(st.error, "err");
         if (discBtn) discBtn.hidden = true;
@@ -8874,6 +9155,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         _adDiscordDiag = (r && r.diag) || null;
         if (r && r.ok) {
           _adDiscordGuilds = r.guilds || [];
+          adRefreshTaskServerSelects();
           const exists = _adDiscordGuilds.some((g) => g.id === savedGuild);
           const pick = exists ? savedGuild : "";
           adFillDiscordServers(pick);
@@ -8887,8 +9169,10 @@ window.addEventListener("pageshow", () => taskCountdownRun());
             }
             if (bundle.rolesRes && bundle.rolesRes.ok) {
               _adDiscordRoles = bundle.rolesRes.roles || [];
+              _adGuildRolesCache[String(pick)] = { status: "ok", roles: _adDiscordRoles };
               adDcCacheSet("belief_dc_roles_" + pick, _adDiscordRoles);
               adFillDiscordRoles();
+              adRefreshTaskRoleSelects();
             } else {
               adLoadDiscordRoles(pick);
             }
@@ -9243,6 +9527,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     adDiscordMsg("Loading server…", "ok");
     if (btn) { btn.disabled = true; btn.textContent = "Loading…"; }
     if (!_adDiscordGuilds.some((g) => g.id === gid)) _adDiscordGuilds.push({ id: gid, name: "Server " + gid.slice(-4), canManage: true, botIn: true });
+    adRefreshTaskServerSelects();
     adFillDiscordServers(gid);
     const sel = $("#adDiscordServerSelect"); if (sel) sel.value = gid;
     const gInput = $("#adDiscordGuild"); if (gInput) gInput.value = gid;
@@ -9275,6 +9560,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     _adDiscordGuilds = [];
     _adDiscordChannels = [];
     _adDiscordRoles = [];
+    adRefreshTaskServerSelects();
     if (stateEl) stateEl.textContent = "Not connected — connect your Discord to list your servers.";
     if (discBtn) discBtn.hidden = true;
     if (cbtn) cbtn.textContent = "Connect Discord";
@@ -9431,6 +9717,9 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (act === "addtask") {
         proj.tasks = proj.tasks || [];
         proj.tasks.push({ id: "ptask-" + Date.now(), label: "", url: "", type: "follow" });
+      } else if (act === "adddiscordtask") {
+        proj.tasks = proj.tasks || [];
+        proj.tasks.push({ id: "ptask-" + Date.now(), label: "", url: "", type: "discord", verify: true });
       } else if (act === "deltask") {
         const tIdx = Number(btn.closest(".ptask").dataset.tidx);
         proj.tasks.splice(tIdx, 1);
@@ -9439,7 +9728,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     adSettings = Object.assign({}, adSettings, s, { projects: list });
     renderProjectsEditor();
     updateConfigOut();
-    if (act === "addtask") {
+    if (act === "addtask" || act === "adddiscordtask") {
       const blocks = $$("#adProjectRows .project-block");
       const b = blocks[blocks.length - 1];
       const rows = $$(".ptask", b);
@@ -9534,38 +9823,91 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     const rows = $$("#adTaskRows .task-edit");
     if (rows.length) rows[rows.length - 1].querySelector(".turl").focus();
   });
+  const _adAddDiscordTaskBtn = $("#adAddDiscordTaskBtn");
+  if (_adAddDiscordTaskBtn) _adAddDiscordTaskBtn.addEventListener("click", () => {
+    const s = readSettingsForm();
+    s.tasks.push({ id: "task-" + Date.now(), label: "", url: "", type: "discord", verify: true });
+    adSettings = Object.assign({}, adSettings, s);
+    renderTasksEditor();
+    updateConfigOut();
+    const rows = $$("#adTaskRows .task-edit");
+    if (rows.length) rows[rows.length - 1].querySelector(".turl").focus();
+  });
   function refreshAdminTaskLabels(scope) {
     $$(scope + " .task-edit").forEach((row) => {
       const type = row.querySelector(".ttype").value;
       const roleEl = row.querySelector(".trole");
+      const guildEl = row.querySelector(".tguild");
       const vwrap = row.querySelector(".tverifywrap");
+      const note = row.querySelector(".textnote");
       const urlEl = row.querySelector(".turl");
       const isDiscord = type === "discord";
+      if (guildEl) guildEl.hidden = !isDiscord;
       if (roleEl) roleEl.hidden = !isDiscord;
       if (vwrap) vwrap.hidden = !isDiscord;
+      if (note) note.hidden = !isDiscord;
       if (urlEl) urlEl.placeholder = isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
       const lab = row.querySelector(".tlabel-auto");
-      if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: roleEl ? roleEl.value : "" });
+      const labelRole = (isDiscord && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : adRoleValue(roleEl);
+      if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: labelRole });
     });
     $$(scope + " .ptask").forEach((row) => {
       const type = row.querySelector(".pttype").value;
       const roleEl = row.querySelector(".ptrole");
+      const guildEl = row.querySelector(".ptguild");
       const vwrap = row.querySelector(".ptverifywrap");
+      const note = row.querySelector(".ptextnote");
       const urlEl = row.querySelector(".pturl");
       const isDiscord = type === "discord";
+      if (guildEl) guildEl.hidden = !isDiscord;
       if (roleEl) roleEl.hidden = !isDiscord;
       if (vwrap) vwrap.hidden = !isDiscord;
+      if (note) note.hidden = !isDiscord;
       if (urlEl) urlEl.placeholder = isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)";
       const lab = row.querySelector(".ptlabel-auto");
-      if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: roleEl ? roleEl.value : "" });
+      const labelRole = (isDiscord && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : adRoleValue(roleEl);
+      if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: labelRole });
     });
   }
+  function adHandleTaskRowChange(e, scope) {
+    const t = e && e.target;
+    if (t && t.matches) {
+      if (t.matches(".tguild, .ptguild")) {
+        const row = t.closest(".task-edit, .ptask");
+        if (row) {
+          const gid = String(t.value || "");
+          const opt = t.options[t.selectedIndex];
+          row.dataset.guildId = gid;
+          row.dataset.guildName = gid ? ((opt && opt.dataset ? opt.dataset.guildName : "") || (adGuildById(gid) || {}).name || "") : "";
+          const roleEl = row.querySelector(".trole, .ptrole");
+          if (roleEl) {
+            roleEl.dataset.savedRole = "";
+            roleEl.dataset.savedRoleId = "";
+            Array.from(roleEl.options).forEach((o) => { o.selected = false; });
+          }
+          adLoadGuildRolesForRow(row, gid, false);
+        }
+      } else if (t.matches(".trole, .ptrole")) {
+        const row = t.closest(".task-edit, .ptask");
+        if (row) adApplyRowRoleSelection(row);
+      } else if (t.matches(".ttype, .pttype")) {
+        const row = t.closest(".task-edit, .ptask");
+        if (row && t.value === "discord") {
+          const gsel = row.querySelector(".tguild, .ptguild");
+          const gid = gsel ? String(gsel.value || "") : "";
+          if (gid) adLoadGuildRolesForRow(row, gid, false);
+          else adSetRowRolesUi(row, "", "none");
+        }
+      }
+    }
+    refreshAdminTaskLabels(scope);
+  }
   $("#adTaskRows").addEventListener("input", (e) => { refreshAdminTaskLabels("#adTaskRows"); updateConfigOut(e); });
-  $("#adTaskRows").addEventListener("change", (e) => { refreshAdminTaskLabels("#adTaskRows"); updateConfigOut(e); });
+  $("#adTaskRows").addEventListener("change", (e) => { adHandleTaskRowChange(e, "#adTaskRows"); updateConfigOut(e); });
   const adProjRowsEl = $("#adProjectRows");
   if (adProjRowsEl) {
     adProjRowsEl.addEventListener("input", (e) => { refreshAdminTaskLabels("#adProjectRows"); });
-    adProjRowsEl.addEventListener("change", (e) => { refreshAdminTaskLabels("#adProjectRows"); });
+    adProjRowsEl.addEventListener("change", (e) => { adHandleTaskRowChange(e, "#adProjectRows"); });
   }
   ["#adFcfsThreshold", "#adGtdThreshold", "#adPointsPerDay", "#adSwapUpgrade", "#adPinnedTweetUrl", "#adNote", "#adStakingContract", "#adTreasuryWallet", "#adOwnerWallet", "#adFlipVault"].forEach((sel) => {
     $(sel).addEventListener("input", updateConfigOut);
@@ -10250,7 +10592,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       '<div class="card-body">' +
         '<p class="sub">Every task must be completed before a claim can be submitted. Type <b>tag</b> asks the participant for their post link + tagged handles; each tagged handle can only be used once per campaign. Type <b>discord</b> asks the participant to join your Discord server (invite link) and optionally get a role — verification uses the site-wide Discord app configured in Admin.</p>' +
         '<div id="cbTaskRows"></div>' +
-        '<button class="btn btn-ghost btn-sm" id="cbAddTask" type="button" style="margin-top:12px">+ Add task</button>' +
+        '<div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="cbAddTask" type="button">+ Add task</button><button class="btn btn-ghost btn-sm" id="cbAddDiscordTask" type="button">+ Add Discord server</button></div>' +
         '<div class="copy-hint" id="cbDiscordHint" style="margin-top:10px"></div>' +
       '</div></div>' +
 
@@ -10334,6 +10676,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       mgrState.tasks.push({ id: "task-" + Date.now(), label: "", url: "", type: "follow" });
       renderBuilderTasks();
     });
+    const _addDiscordBtn = document.getElementById("cbAddDiscordTask");
+    if (_addDiscordBtn) _addDiscordBtn.addEventListener("click", () => {
+      collectBuilderTasks();
+      mgrState.tasks.push({ id: "task-" + Date.now(), label: "", url: "", type: "discord", verify: true });
+      renderBuilderTasks();
+    });
     document.getElementById("mgrBackList").addEventListener("click", () => { cbDraft.saveNow(); showMgrView("list"); mgrLoadCampaigns(); });
     document.getElementById("cbCancel").addEventListener("click", () => { cbDraft.saveNow(); showMgrView("list"); mgrLoadCampaigns(); });
     document.getElementById("cbSave").addEventListener("click", saveBuilder);
@@ -10373,6 +10721,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   }
   let _cbDiscordRoles = [];
   let _cbRoleTickets = [];
+  let _cbGuildRolesCache = {};
+  let _cbGuildRolePromises = {};
   function cbRoleCsv(role) { return String(role || "").split(",").map((x) => x.trim()).filter(Boolean); }
   function cbRoleOptionsHtml(selectedCsv) {
     const vals = cbRoleCsv(selectedCsv);
@@ -10496,12 +10846,234 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   function cbCheckedMentions() {
     return Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => ({ id: String(cb.dataset.roleId || ""), name: String(cb.dataset.roleName || "") }));
   }
+  function cbGuildById(gid) {
+    gid = String(gid || "");
+    if (!gid) return null;
+    return (_cbGuilds || []).find((g) => String(g.id) === gid) || null;
+  }
+  function cbGuildJoinOnly(g) {
+    return !g || g.botIn === false || g.canManage === false;
+  }
+  function cbReadGuildRoles(gid) {
+    gid = String(gid || "");
+    if (!gid) return null;
+    if (_cbGuildRolesCache[gid] && _cbGuildRolesCache[gid].status === "ok") return _cbGuildRolesCache[gid].roles;
+    try {
+      const raw = JSON.parse(localStorage.getItem("belief_dc_roles_" + gid) || "null");
+      if (Array.isArray(raw) && raw.length) {
+        _cbGuildRolesCache[gid] = { status: "ok", roles: raw };
+        return raw;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function cbRoleOptionsForRow(selectedCsv, selectedIdCsv, roles) {
+    const vals = cbRoleCsv(selectedCsv);
+    const ids = cbRoleCsv(selectedIdCsv).map((x) => x.toLowerCase());
+    const want = vals.map((x) => x.toLowerCase());
+    const list = Array.isArray(roles) ? roles : [];
+    const roleIds = list.map((r) => String(r.id).toLowerCase());
+    const names = list.map((r) => String(r.name).toLowerCase());
+    let html = '<option value="">No role / join only</option>';
+    list.forEach((ro) => {
+      const picked = ids.indexOf(String(ro.id).toLowerCase()) >= 0 || want.indexOf(String(ro.name).toLowerCase()) >= 0;
+      html += '<option value="' + esc(ro.name) + '" data-role-id="' + esc(ro.id) + '"' + (picked ? " selected" : "") + '>' + esc(ro.name) + '</option>';
+    });
+    vals.forEach((v, idx) => {
+      if (roleIds.indexOf(v.toLowerCase()) < 0 && names.indexOf(v.toLowerCase()) < 0) {
+        const rid = ids[idx] || "";
+        html += '<option value="' + esc(v) + '"' + (rid ? ' data-role-id="' + esc(rid) + '"' : "") + ' selected>' + esc(v) + '</option>';
+      }
+    });
+    return html;
+  }
+  function cbRowRoleOptionsHtml(t) {
+    const gid = String((t && t.guildId) || "");
+    const guild = cbGuildById(gid);
+    if (gid && guild && cbGuildJoinOnly(guild)) return '<option value="">No role / join only</option>';
+    const roles = gid ? (cbReadGuildRoles(gid) || []) : [];
+    return cbRoleOptionsForRow((t && t.role) || "", (t && t.roleId) || "", roles);
+  }
+  function cbServerOptionsHtml(selectedId, selectedName) {
+    selectedId = String(selectedId || "");
+    const list = _cbGuilds || [];
+    let html = '<option value="">' + (list.length ? "— Choose a server —" : "— Connect Discord to list servers —") + '</option>';
+    let found = false;
+    list.forEach((g) => {
+      const joinOnly = cbGuildJoinOnly(g);
+      const label = String(g.name || g.id) + (g.botIn === false ? " (join only — bot not in server)" : (g.canManage === false ? " (join only — no role permission)" : ""));
+      if (String(g.id) === selectedId) found = true;
+      html += '<option value="' + esc(g.id) + '" data-guild-name="' + esc(g.name || g.id) + '"' + (joinOnly ? ' data-join-only="1"' : "") + (String(g.id) === selectedId ? " selected" : "") + '>' + esc(label) + '</option>';
+    });
+    if (selectedId && !found) {
+      html += '<option value="' + esc(selectedId) + '" data-guild-name="' + esc(selectedName || selectedId) + '" selected>' + esc(selectedName || ("Server " + selectedId)) + ' (saved)</option>';
+    }
+    return html;
+  }
+  function cbSetRowJoinOnly(row, message) {
+    row.dataset.rolesState = "join_only";
+    const roleEl = row.querySelector('[data-tf="role"]');
+    const verifyEl = row.querySelector('[data-tf="verify"]');
+    const vwrap = row.querySelector('[data-tf="verifywrap"]');
+    const note = row.querySelector('[data-tf="extnote"]');
+    if (roleEl) {
+      roleEl.innerHTML = '<option value="">No role / join only</option>';
+      roleEl.value = "";
+      roleEl.disabled = true;
+    }
+    if (verifyEl) { verifyEl.checked = false; verifyEl.disabled = true; }
+    if (vwrap) vwrap.hidden = false;
+    if (note) {
+      note.hidden = false;
+      note.textContent = message || "Join only (no role required) — the bot isn’t connected to this server or can’t assign roles here.";
+    }
+  }
+  function cbSetRowRolesUi(row, gid, state) {
+    const roleEl = row.querySelector('[data-tf="role"]');
+    const verifyEl = row.querySelector('[data-tf="verify"]');
+    const vwrap = row.querySelector('[data-tf="verifywrap"]');
+    const note = row.querySelector('[data-tf="extnote"]');
+    const guild = cbGuildById(gid);
+    if (!gid) {
+      row.dataset.rolesState = "none";
+      const savedRole = roleEl ? (roleEl.dataset.savedRole || "") : "";
+      const savedRoleId = roleEl ? (roleEl.dataset.savedRoleId || "") : "";
+      if (roleEl) {
+        roleEl.innerHTML = cbRoleOptionsForRow(savedRole, savedRoleId, []);
+        roleEl.disabled = false;
+      }
+      if (verifyEl) verifyEl.disabled = false;
+      if (vwrap) vwrap.hidden = false;
+      if (note) {
+        note.hidden = false;
+        note.textContent = "Pick a server to load its roles, or leave it empty for join-only (no role required).";
+      }
+      return;
+    }
+    if (!guild) {
+      cbSetRowJoinOnly(row, "Join only (no role required) — this server isn’t in your connected Discord list.");
+      return;
+    }
+    if (cbGuildJoinOnly(guild)) {
+      cbSetRowJoinOnly(row, guild.botIn === false
+        ? "Join only (no role required) — the bot isn’t in this server, so no role can be checked."
+        : "Join only (no role required) — you don’t have role permission in this server.");
+      return;
+    }
+    if (state === "loading") {
+      row.dataset.rolesState = "loading";
+      if (roleEl) {
+        roleEl.innerHTML = '<option value="">Loading roles…</option>';
+        roleEl.disabled = true;
+      }
+      if (verifyEl) verifyEl.disabled = true;
+      if (vwrap) vwrap.hidden = false;
+      if (note) { note.hidden = false; note.textContent = "Loading roles for this server…"; }
+      return;
+    }
+    if (state === "error") {
+      cbSetRowJoinOnly(row, "Join only (no role required) — couldn’t load roles for this server.");
+      return;
+    }
+    row.dataset.rolesState = "ok";
+    const roles = cbReadGuildRoles(gid) || [];
+    const savedRole = roleEl ? (roleEl.dataset.savedRole || "") : "";
+    const savedRoleId = roleEl ? (roleEl.dataset.savedRoleId || "") : "";
+    if (roleEl) {
+      roleEl.innerHTML = cbRoleOptionsForRow(savedRole, savedRoleId, roles);
+      roleEl.disabled = false;
+    }
+    if (verifyEl) verifyEl.disabled = false;
+    if (vwrap) vwrap.hidden = false;
+    if (note) {
+      note.hidden = false;
+      note.textContent = roles.length
+        ? "Roles loaded for this server only. Pick a required role, or “No role / join only”."
+        : "Join only (no role required) — no assignable roles were found in this server.";
+    }
+  }
+  function cbApplyRowRoleSelection(row) {
+    const roleEl = row.querySelector('[data-tf="role"]');
+    if (!roleEl || roleEl.disabled) return;
+    const vals = Array.from(roleEl.selectedOptions || []).map((o) => o.value).filter(Boolean);
+    if (!vals.length) {
+      Array.from(roleEl.options).forEach((o) => { if (o.value) o.selected = false; });
+    } else {
+      Array.from(roleEl.options).forEach((o) => { if (!o.value) o.selected = false; });
+    }
+    const selected = Array.from(roleEl.selectedOptions || []).filter((o) => o.value);
+    roleEl.dataset.savedRole = selected.map((o) => o.value).join(",");
+    roleEl.dataset.savedRoleId = selected.map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
+  }
+  async function cbLoadGuildRolesForRow(row, gid, force) {
+    gid = String(gid || "");
+    const roleEl = row.querySelector('[data-tf="role"]');
+    if (roleEl && !roleEl.disabled) {
+      roleEl.dataset.savedRole = cbRoleValue(roleEl);
+      roleEl.dataset.savedRoleId = Array.from(roleEl.selectedOptions || []).map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
+    }
+    if (!gid) { cbSetRowRolesUi(row, "", "none"); return; }
+    const guild = cbGuildById(gid);
+    if (!guild || cbGuildJoinOnly(guild)) { cbSetRowRolesUi(row, gid, "join_only"); return; }
+    const cached = cbReadGuildRoles(gid);
+    if (cached && !force) { cbSetRowRolesUi(row, gid, "ok"); return; }
+    cbSetRowRolesUi(row, gid, "loading");
+    let p = _cbGuildRolePromises[gid];
+    if (!p) {
+      p = mgrApi({ action: "managerDiscordRoles", guildId: gid }).then((r) => {
+        if (r && r.ok && Array.isArray(r.roles)) {
+          _cbGuildRolesCache[gid] = { status: "ok", roles: r.roles };
+          try { localStorage.setItem("belief_dc_roles_" + gid, JSON.stringify(r.roles)); } catch (e) {}
+          return { ok: true, roles: r.roles };
+        }
+        return { ok: false, error: (r && r.error) || "Couldn’t load roles." };
+      }).catch((e) => ({ ok: false, error: (e && e.message) || "Couldn’t load roles." })).finally(() => { delete _cbGuildRolePromises[gid]; });
+      _cbGuildRolePromises[gid] = p;
+    }
+    const res = await p;
+    const wrap = document.getElementById("cbTaskRows");
+    if (!wrap) return;
+    wrap.querySelectorAll(".mgr-task-row").forEach((r) => {
+      const gsel = r.querySelector('[data-tf="guild"]');
+      const curGid = gsel ? String(gsel.value || "") : "";
+      if (curGid !== gid) return;
+      if (res && res.ok) cbSetRowRolesUi(r, gid, "ok");
+      else cbSetRowRolesUi(r, gid, "error");
+    });
+  }
+  function cbRefreshTaskServerSelects() {
+    const wrap = document.getElementById("cbTaskRows");
+    if (!wrap) return;
+    wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
+      const typeEl = row.querySelector('[data-tf="type"]');
+      const gsel = row.querySelector('[data-tf="guild"]');
+      if (!gsel || !typeEl || typeEl.value !== "discord") return;
+      const cur = gsel.value || row.dataset.guildId || "";
+      const opt = gsel.options[gsel.selectedIndex];
+      const curName = row.dataset.guildName || (opt && opt.dataset ? opt.dataset.guildName : "") || "";
+      gsel.innerHTML = cbServerOptionsHtml(cur, curName);
+      if (cur) {
+        row.dataset.guildId = cur;
+        const g = cbGuildById(cur);
+        row.dataset.guildName = g ? (g.name || cur) : (curName || cur);
+        if (!_cbGuildRolesCache[cur] && g && !cbGuildJoinOnly(g)) cbLoadGuildRolesForRow(row, cur, false);
+        else if (g && cbGuildJoinOnly(g)) cbSetRowRolesUi(row, cur, "join_only");
+        else if (_cbGuildRolesCache[cur] && _cbGuildRolesCache[cur].status === "ok") cbSetRowRolesUi(row, cur, "ok");
+      } else {
+        cbSetRowRolesUi(row, "", "none");
+      }
+    });
+  }
   function cbRefreshTaskRoleSelects() {
     const wrap = document.getElementById("cbTaskRows");
     if (!wrap) return;
-    wrap.querySelectorAll('[data-tf="role"]').forEach((el) => {
-      const cur = cbRoleValue(el);
-      el.innerHTML = cbRoleOptionsHtml(cur);
+    wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
+      const typeEl = row.querySelector('[data-tf="type"]');
+      const gsel = row.querySelector('[data-tf="guild"]');
+      const roleEl = row.querySelector('[data-tf="role"]');
+      if (!roleEl || !typeEl || typeEl.value !== "discord") return;
+      const gid = gsel ? String(gsel.value || "") : String(row.dataset.guildId || "");
+      if (gid && _cbGuildRolesCache[gid] && _cbGuildRolesCache[gid].status === "ok") cbSetRowRolesUi(row, gid, "ok");
     });
   }
   async function cbLoadRoles(guildId) {
@@ -10512,11 +11084,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     const ck = "belief_dc_roles_" + guildId;
     let cached = [];
     try { cached = JSON.parse(localStorage.getItem(ck) || "[]"); } catch (e) { cached = []; }
-    if (Array.isArray(cached) && cached.length) { _cbDiscordRoles = cached; cbFillRoleTickets(); cbRefreshTaskRoleSelects(); }
+    if (Array.isArray(cached) && cached.length) { _cbDiscordRoles = cached; _cbGuildRolesCache[String(guildId)] = { status: "ok", roles: _cbDiscordRoles }; cbFillRoleTickets(); cbRefreshTaskRoleSelects(); }
     try {
       const r = await mgrApi({ action: "managerDiscordRoles", guildId: guildId });
       if (r && r.ok) {
         _cbDiscordRoles = r.roles || [];
+        _cbGuildRolesCache[String(guildId)] = { status: "ok", roles: _cbDiscordRoles };
         try { localStorage.setItem(ck, JSON.stringify(_cbDiscordRoles)); } catch (e) {}
         cbFillRoleTickets();
         cbRefreshTaskRoleSelects();
@@ -10682,6 +11255,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           return;
         }
         _cbGuilds = r.guilds || [];
+        cbRefreshTaskServerSelects();
         if (!_cbGuilds.length) {
           cbFillGuilds("", "— No servers found —");
           const d = (r && r.diag) || {};
@@ -10701,6 +11275,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
             cbFillChannels(savedChannel || "");
             if (bundle.rolesRes && bundle.rolesRes.ok && String(bundle.rolesRes.guildId) === String(cur)) {
               _cbDiscordRoles = bundle.rolesRes.roles || [];
+              _cbGuildRolesCache[String(cur)] = { status: "ok", roles: _cbDiscordRoles };
               try { localStorage.setItem("belief_dc_roles_" + cur, JSON.stringify(_cbDiscordRoles)); } catch (e) {}
               cbFillRoleTickets();
               cbRefreshTaskRoleSelects();
@@ -10825,6 +11400,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       try {
         // Optimistic: show disconnected immediately.
         _cbGuilds = []; _cbChannels = []; _cbDiscordRoles = [];
+        cbRefreshTaskServerSelects();
         _cbDiscordConnected = false;
         const stEl = document.getElementById("cbDiscordConnState");
         if (stEl) stEl.textContent = "Not connected — connect your Discord to list your servers.";
@@ -10962,16 +11538,28 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     } else {
       html += editable.map((t, i) => {
         const isDiscord = t.type === "discord";
-        return '<div class="mgr-task-row" data-tidx="' + i + '" data-guild-id="' + esc(t.guildId || "") + '">' +
+        const gid = String(t.guildId || "");
+        const guild = cbGuildById(gid);
+        const joinOnly = isDiscord && gid && (!guild || cbGuildJoinOnly(guild));
+        const verifyOn = t.verify === false ? false : (joinOnly ? false : true);
+        const noteText = !isDiscord ? "" : joinOnly
+          ? (guild && guild.botIn === false
+              ? "Join only (no role required) — the bot isn’t in this server."
+              : (guild && guild.canManage === false
+                  ? "Join only (no role required) — no role permission in this server."
+                  : "Join only (no role required) — this server isn’t in your connected Discord list."))
+          : (gid ? "" : "Pick a server to load its roles, or leave it empty for join-only (no role required).");
+        return '<div class="mgr-task-row" data-tidx="' + i + '" data-guild-id="' + esc(gid) + '" data-guild-name="' + esc(t.guildName || "") + '">' +
           '<select class="input" data-tf="type">' +
             TASK_TYPES.map((v) => '<option value="' + v + '"' + ((t.type || "follow") === v ? " selected" : "") + '>' + v + '</option>').join("") +
           '</select>' +
           '<input class="input" data-tf="url" type="url" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" value="' + esc(t.url || "") + '">' +
           '<input class="input mono" data-tf="tagCount" type="number" min="1" max="10" step="1" placeholder="Friends to tag" value="' + esc(t.tagCount || 1) + '"' + ((t.type === "tag") ? "" : " hidden") + '>' +
-          '<select class="input" data-tf="role" multiple size="4"' + (isDiscord ? "" : " hidden") + '>' + cbRoleOptionsHtml(t.role || "") + '</select>' +
-          '<label class="mgr-verify" data-tf="verifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" data-tf="verify"' + (t.verify === false ? "" : " checked") + '> Verify</label>' +
-          '<span class="copy-hint" data-tf="extnote"' + (isDiscord && t.external ? "" : " hidden") + ' style="margin:0">Other server — leave the role empty for join-only, or pick a role to require it</span>' +
-          '<span class="tlabel-auto" data-tf="label">' + esc(autoTaskLabel(t.type || "follow", t.url || "", t.tagCount || 1, { role: t.role || "" })) + '</span>' +
+          '<select class="input" data-tf="guild" aria-label="Discord server"' + (isDiscord ? "" : " hidden") + '>' + cbServerOptionsHtml(gid, t.guildName || "") + '</select>' +
+          '<select class="input" data-tf="role" multiple size="4" aria-label="Required Discord role" data-saved-role="' + esc(t.role || "") + '" data-saved-role-id="' + esc(t.roleId || "") + '"' + (isDiscord ? "" : " hidden") + (joinOnly ? " disabled" : "") + '>' + (joinOnly ? '<option value="">No role / join only</option>' : cbRowRoleOptionsHtml(t)) + '</select>' +
+          '<label class="mgr-verify" data-tf="verifywrap"' + (isDiscord ? "" : " hidden") + '><input type="checkbox" data-tf="verify"' + (verifyOn ? " checked" : "") + (joinOnly ? " disabled" : "") + '> Verify</label>' +
+          '<span class="copy-hint" data-tf="extnote" style="margin:0"' + (isDiscord ? "" : " hidden") + '>' + esc(noteText) + '</span>' +
+          '<span class="tlabel-auto" data-tf="label">' + esc(autoTaskLabel(t.type || "follow", t.url || "", t.tagCount || 1, { role: joinOnly ? "" : (t.role || "") })) + '</span>' +
           '<button class="btn btn-ghost btn-sm" type="button" data-tremove="' + i + '" aria-label="Remove task">✕</button>' +
         '</div>';
       }).join("");
@@ -10989,59 +11577,99 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const url = row.querySelector('[data-tf="url"]').value;
       const tc = row.querySelector('[data-tf="tagCount"]');
       const roleEl = row.querySelector('[data-tf="role"]');
+      const guildEl = row.querySelector('[data-tf="guild"]');
       const vwrap = row.querySelector('[data-tf="verifywrap"]');
+      const note = row.querySelector('[data-tf="extnote"]');
       const urlEl = row.querySelector('[data-tf="url"]');
       if (tc) tc.hidden = type !== "tag";
       if (type === "tag" && tc && !tc.value) tc.value = "2";
+      if (guildEl) guildEl.hidden = type !== "discord";
       if (roleEl) roleEl.hidden = type !== "discord";
       if (vwrap) vwrap.hidden = type !== "discord";
+      if (note) note.hidden = type !== "discord";
       if (urlEl) urlEl.placeholder = type === "discord" ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
-      // Discord task pointing to ANOTHER server (invite link that isn't the campaign's
-      // server): joining is enough — no role gate unless the manager picks one.
-      if (type === "discord" && urlEl) cbCheckDiscordTaskInvite(row);
+      if (type === "discord") {
+        if (roleEl) cbApplyRowRoleSelection(row);
+        cbCheckDiscordTaskInvite(row);
+      }
       const lab = row.querySelector('[data-tf="label"]');
-      if (lab) lab.textContent = autoTaskLabel(type, url, tc ? tc.value : 1, { role: cbRoleValue(roleEl) });
+      const labelRole = (type === "discord" && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : cbRoleValue(roleEl);
+      if (lab) lab.textContent = autoTaskLabel(type, url, tc ? tc.value : 1, { role: labelRole });
     };
-    // Resolve the invite link and compare with the campaign's Discord server.
+    // Resolve the invite link and select its server when no server was picked yet.
     function cbCheckDiscordTaskInvite(row) {
       const urlEl = row.querySelector('[data-tf="url"]');
-      const roleEl = row.querySelector('[data-tf="role"]');
-      const vwrap = row.querySelector('[data-tf="verifywrap"]');
-      const note = row.querySelector('[data-tf="extnote"]');
+      const guildEl = row.querySelector('[data-tf="guild"]');
       if (!urlEl) return;
       const url = String(urlEl.value || "").trim();
       const isInvite = /discord\.(gg|com\/invite|app\.com\/invite)/i.test(url);
-      if (!isInvite) { row.dataset.extGuild = ""; row.dataset.external = ""; if (note) note.hidden = true; if (roleEl) roleEl.hidden = false; if (vwrap) vwrap.hidden = false; return; }
-      const ck = url;
-      if (row.dataset.extChecked === ck) return;
-      row.dataset.extChecked = ck;
-      const myGuild = (function () {
-        const sel = document.getElementById("cbDiscordGuild");
-        const g = (sel && sel.value) || "";
-        if (/^[0-9]{5,25}$/.test(g)) return g;
-        const ed = mgrState.editing || {};
-        return /^[0-9]{5,25}$/.test(String(ed.discordGuildId || "")) ? String(ed.discordGuildId) : "";
-      })();
+      if (!isInvite) return;
+      if (row.dataset.extChecked === url) return;
+      row.dataset.extChecked = url;
       (window.__mgrApi || function () { return Promise.resolve({ ok: false }); })({ action: "discordInviteInfo", url: url }).then(function (r) {
         if (!r || !r.ok || !r.guildId) return;
-        const external = myGuild && String(r.guildId) !== String(myGuild);
-        row.dataset.extGuild = String(r.guildId);
-        row.dataset.external = external ? "1" : "";
-        if (note) {
-          note.hidden = !external;
-          note.textContent = external
-            ? "Other server — leave the role empty for join-only, or pick a role to require it"
-            : "";
+        const gid = String(r.guildId);
+        if (!guildEl || guildEl.value) return;
+        const g = cbGuildById(gid);
+        if (!Array.from(guildEl.options).some((o) => o.value === gid)) {
+          const opt = document.createElement("option");
+          opt.value = gid;
+          opt.dataset.guildName = g ? (g.name || gid) : ("Server " + gid);
+          opt.textContent = (g ? (g.name || gid) : ("Server " + gid)) + (g && cbGuildJoinOnly(g) ? " (join only)" : (g ? "" : " (join only — not in your connected servers)"));
+          guildEl.appendChild(opt);
         }
-        if (roleEl) roleEl.hidden = false;
-        if (vwrap) vwrap.hidden = false;
+        guildEl.value = gid;
+        row.dataset.guildId = gid;
+        row.dataset.guildName = g ? (g.name || gid) : (guildEl.options[guildEl.selectedIndex].dataset.guildName || gid);
+        const roleEl = row.querySelector('[data-tf="role"]');
+        if (roleEl) { roleEl.dataset.savedRole = ""; roleEl.dataset.savedRoleId = ""; }
+        cbLoadGuildRolesForRow(row, gid, false);
+        refresh(row);
       }).catch(function () {});
     }
     wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
-      row.querySelectorAll("select,input").forEach((el) => {
+      const typeEl = row.querySelector('[data-tf="type"]');
+      const guildEl = row.querySelector('[data-tf="guild"]');
+      const roleEl = row.querySelector('[data-tf="role"]');
+      if (typeEl) typeEl.addEventListener("change", () => {
+        if (typeEl.value === "discord") {
+          const gid = guildEl ? String(guildEl.value || row.dataset.guildId || "") : "";
+          if (gid) cbLoadGuildRolesForRow(row, gid, false);
+          else cbSetRowRolesUi(row, "", "none");
+        }
+        refresh(row);
+      });
+      if (guildEl) guildEl.addEventListener("change", () => {
+        const gid = String(guildEl.value || "");
+        const opt = guildEl.options[guildEl.selectedIndex];
+        row.dataset.guildId = gid;
+        row.dataset.guildName = gid ? ((opt && opt.dataset ? opt.dataset.guildName : "") || (cbGuildById(gid) || {}).name || "") : "";
+        if (roleEl) {
+          roleEl.dataset.savedRole = "";
+          roleEl.dataset.savedRoleId = "";
+          Array.from(roleEl.options).forEach((o) => { o.selected = false; });
+        }
+        cbLoadGuildRolesForRow(row, gid, false);
+        refresh(row);
+      });
+      if (roleEl) roleEl.addEventListener("change", () => { cbApplyRowRoleSelection(row); refresh(row); });
+      row.querySelectorAll("input,select").forEach((el) => {
+        if (el === typeEl || el === guildEl || el === roleEl) return;
         el.addEventListener("input", () => refresh(row));
         el.addEventListener("change", () => refresh(row));
       });
+    });
+    wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
+      const typeEl = row.querySelector('[data-tf="type"]');
+      if (!typeEl || typeEl.value !== "discord") return;
+      const guildEl = row.querySelector('[data-tf="guild"]');
+      const gid = guildEl ? String(guildEl.value || "") : "";
+      if (!gid) { cbSetRowRolesUi(row, "", "none"); return; }
+      const g = cbGuildById(gid);
+      if (_cbGuildRolesCache[gid] && _cbGuildRolesCache[gid].status === "ok") cbSetRowRolesUi(row, gid, "ok");
+      else if (g && cbGuildJoinOnly(g)) cbSetRowRolesUi(row, gid, "join_only");
+      else if (g) cbLoadGuildRolesForRow(row, gid, false);
+      else cbSetRowRolesUi(row, gid, "join_only");
     });
   }
   function collectBuilderTasks() {
@@ -11053,18 +11681,27 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const url = (row.querySelector('[data-tf="url"]').value || "").trim();
       const type = row.querySelector('[data-tf="type"]').value;
       const tagCount = Math.max(1, Math.min(10, Number(row.querySelector('[data-tf="tagCount"]').value) || 1));
+      const guildEl = row.querySelector('[data-tf="guild"]');
       const roleEl = row.querySelector('[data-tf="role"]');
-      const role = cbRoleValue(roleEl).slice(0, 400);
       const verifyEl = row.querySelector('[data-tf="verify"]');
-      const verify = verifyEl ? !!verifyEl.checked : true;
       const prev = prevList[i] || {};
+      const joinOnly = row.dataset.rolesState === "join_only" || !!(roleEl && roleEl.disabled);
+      const role = joinOnly ? "" : cbRoleValue(roleEl).slice(0, 400);
+      const roleId = joinOnly ? "" : Array.from((roleEl && roleEl.selectedOptions) || []).map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
+      const verify = verifyEl ? (!!verifyEl.checked && !verifyEl.disabled) : true;
       const t = { id: prev.id || ("task-" + (i + 1)), label: autoTaskLabel(type, url, tagCount, { role: role }), url: url, type: type };
       if (type === "tag") t.tagCount = tagCount;
       if (type === "discord") {
         t.role = role;                 // picked role = required; empty = join only
+        t.roleId = roleId;
         t.verify = verify;
-        const gid = row.dataset.extGuild || row.dataset.guildId || prev.guildId || "";
-        if (gid) t.guildId = gid;
+        const gid = guildEl ? String(guildEl.value || "") : (row.dataset.guildId || prev.guildId || "");
+        if (gid) {
+          const opt = guildEl && guildEl.selectedIndex >= 0 ? guildEl.options[guildEl.selectedIndex] : null;
+          const gname = (opt && opt.dataset ? opt.dataset.guildName : "") || row.dataset.guildName || (cbGuildById(gid) || {}).name || prev.guildName || "";
+          t.guildId = gid;
+          t.guildName = gname || gid;
+        }
       }
       return t;
     });
@@ -11073,7 +11710,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     return mgrState.tasks;
   }
   async function saveBuilder() {
-    const tasks = collectBuilderTasks().filter((t) => t.id === "task-dao-follow" || t.url);
+    const tasks = collectBuilderTasks().filter((t) => t.id === "task-dao-follow" || t.url || (t.type === "discord" && (t.guildId || t.role)));
     const val = (id) => { const el = document.getElementById(id); return el ? el.value : ""; };
     const name = val("cbName").trim();
     if (name.length < 2) { mgrMsg("cbMsg", "Campaign name is required."); return; }
