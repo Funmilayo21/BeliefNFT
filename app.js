@@ -1854,6 +1854,57 @@ function autoTaskLabel(type, url, tagCount, extra) {
   return url ? "Open " + url : "Complete this task";
 }
 
+/* ---------- Discord task invite helpers (shared by claim + campaign views) ---------- */
+function discordInviteUrl(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+  if (/^(?:discord\.gg|discord\.com\/invite|discordapp\.com\/invite)/i.test(s)) s = "https://" + s;
+  if (!/^https?:\/\//i.test(s)) return "";
+  try {
+    const u = new URL(s);
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "discord.gg" && u.pathname.replace(/\/+$/, "").length > 1) return u.href;
+    if ((host === "discord.com" || host === "discordapp.com") && /^\/(?:invite|events)\//i.test(u.pathname)) return u.href;
+  } catch (e) {}
+  return "";
+}
+function discordInviteForTask(t, ctx) {
+  const list = [t && t.url, t && t.inviteUrl, t && t.discordInviteUrl, t && t.discordInvite];
+  if (ctx) {
+    list.push(ctx.discordInviteUrl, ctx.discordInviteLink, ctx.discordInvite, ctx.inviteUrl);
+    if (ctx.camp) list.push(ctx.camp.discordInviteUrl, ctx.camp.discordInviteLink, ctx.camp.discordInvite, ctx.camp.inviteUrl);
+    if (ctx.project) list.push(ctx.project.discordInviteUrl, ctx.project.discordInviteLink, ctx.project.discordInvite, ctx.project.inviteUrl);
+  }
+  try {
+    const st = (typeof settings !== "undefined" && settings) || (typeof currentSettings !== "undefined" && currentSettings) || {};
+    list.push(st.discordInviteUrl, st.discordInviteLink, st.discordInvite);
+  } catch (e) {}
+  try {
+    const cfg = (typeof CONFIG !== "undefined" && CONFIG) || {};
+    list.push(cfg.discordInviteUrl, cfg.discordInviteLink, cfg.discordInvite);
+  } catch (e) {}
+  for (let i = 0; i < list.length; i++) {
+    const u = discordInviteUrl(list[i]);
+    if (u) return u;
+  }
+  return "";
+}
+function discordTaskServerName(t, ctx) {
+  let n = (t && (t.guildName || t.serverName)) || "";
+  if (!n && ctx) {
+    if (ctx.camp) n = ctx.camp.discordGuildName || "";
+    if (!n && ctx.project) n = ctx.project.discordGuildName || "";
+  }
+  return String(n || "").trim();
+}
+function discordJoinLinkHtml(t, ctx, attrs) {
+  const invite = discordInviteForTask(t, ctx);
+  if (!invite) return '<span class="copy-hint discord-invite-missing">Discord invite link not set for this task — ask the campaign manager to add it.</span>';
+  const name = discordTaskServerName(t, ctx);
+  return '<a class="chip discord-join" href="' + esc(invite) + '" target="_blank" rel="noopener"' + (name ? ' title="Join ' + esc(name) + ' on Discord"' : '') + (attrs || '') + '>Join Discord' +
+    ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
+}
+
 /* ---------- Discord OAuth helper (shared by claim + campaign views) ---------- */
 const BeliefDiscord = (function () {
   let cfg = null;
@@ -4038,12 +4089,15 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     title.textContent = p.name;
     const tasks = getProjectTasks(p);
     const taskHtml = tasks.map((t, i) => {
-      const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Open post" : "Open link";
-      const link = t.url
-        ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(linkText) +
-          ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
-        : "";
-      const kind = t.type === "comment" ? "Paste your comment link & verify" : "Tick Done after completing";
+      const isDiscord = t.type === "discord";
+      const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Open post" : isDiscord ? "Join Discord" : "Open link";
+      const link = isDiscord
+        ? discordJoinLinkHtml(t, { project: p }, "")
+        : (t.url
+          ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(linkText) +
+            ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
+          : "");
+      const kind = isDiscord ? "Join Discord, then press Verify after wallet check" : (t.type === "comment" ? "Paste your comment link & verify" : "Tick Done after completing");
       return '<div class="req-row"><div class="rl"><b>' + (i + 1) + '. ' + esc(t.label) + '</b><small>' + esc(kind) + '</small></div><div class="rv">' + link + '</div></div>';
     }).join("");
     body.innerHTML = '<div class="req-list">' + taskHtml + '</div>' +
@@ -4400,6 +4454,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   function renderTasks() {
     const tasks = getProjectTasks(selectedProject);
     const _taskScope = (typeof selectedProject !== "undefined" && selectedProject && selectedProject.id) ? ("__claim_" + selectedProject.id) : "__claim__";
+    const _discordCtx = { project: (typeof selectedProject !== "undefined" ? selectedProject : null) };
     taskState = {};
     const discordOn = BeliefDiscord.configured();
     if (!tasks.length) {
@@ -4407,22 +4462,26 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     } else {
       C.taskList.innerHTML = tasks.map((t, i) => {
         const isDiscord = t.type === "discord";
-        // Discord task: Connect Discord verifies server membership + required role.
+        // Discord tasks always expose a Join Discord link (task invite or fallback)
+        // and a Verify button that checks membership + required role.
         const discordVerify = isDiscord && discordOn && t.verify !== false;
+        const discordInvite = isDiscord ? discordInviteForTask(t, _discordCtx) : "";
+        const discordServer = isDiscord ? discordTaskServerName(t, _discordCtx) : "";
         const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
         const simpleTask = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
         const autoWait = simpleTask && !!t.url;
-        const link = t.url
-          ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" ? ' data-tlinkopen="' + i + '"' : (simpleTask ? ' data-tlinkdone="' + i + '"' : '')) + '>' + esc(linkText) +
-            ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
-          : "";
-        const extInvite = isDiscord && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url);
+        const link = isDiscord
+          ? discordJoinLinkHtml(t, _discordCtx, "")
+          : (t.url
+            ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + (t.type === "comment" ? ' data-tlinkopen="' + i + '"' : (simpleTask ? ' data-tlinkdone="' + i + '"' : '')) + '>' + esc(linkText) +
+              ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>'
+            : "");
+        const extInvite = !!discordInvite;
         const hint = isDiscord
-          ? (discordVerify
-              ? (extInvite
-                  ? "Join the Discord server using the button above" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord — we check that you joined" + (t.role ? " and have the role" : "") + "."
-                  : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
-              : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
+          ? ((discordServer ? "Server: " + discordServer + ". " : "") +
+              (extInvite
+                ? "Join the Discord server using the Join Discord button" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Verify — we check that you joined" + (t.role ? " and have the role" : "") + "."
+                : "Press Verify to check your Discord membership" + (t.role ? " and the “" + t.role + "” role" : "") + ", or ask the campaign manager to add this server’s invite link."))
           : t.type === "comment" ? "Click “Comment on X” to open the post, write your comment from the account you are claiming with, then paste the link to your comment below and press Verify."
           : t.type === "follow" ? "Click “Follow on X” and follow — the task ticks itself 15 seconds after you open the link."
           : t.type === "like" ? "Click “Like on X” and like the post — the task ticks itself 15 seconds after you open the link."
@@ -4431,9 +4490,10 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 15 seconds after you open the link."
           : "Open the link to complete this task — the task ticks itself 15 seconds after you open it.";
         let verifyBlock;
-        if (discordVerify) {
-          verifyBlock = '<div class="row" style="margin-top:10px"><button class="btn btn-dark btn-sm" type="button" data-tdiscord="' + i + '">Connect Discord</button></div>' +
-            '<div class="task-status" data-tstatus="' + i + '"></div>';
+        if (isDiscord) {
+          verifyBlock = '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn btn-dark btn-sm" type="button" data-tdiscord="' + i + '">Verify</button>' +
+            (!discordVerify ? '<label class="chip chip-done"><input type="checkbox" data-tcheck="' + i + '">Done</label>' : '') +
+            '</div><div class="task-status" data-tstatus="' + i + '"></div>';
         } else if (t.type === "comment") {
           verifyBlock = '<div class="task-verify"><input class="input mono" type="url" data-tlink="' + i + '" placeholder="Paste the link to your comment (https://x.com/…/status/…)" autocomplete="off" spellcheck="false">' +
             '<button class="btn btn-dark btn-sm" type="button" data-tverify="' + i + '">Verify</button></div>' +
@@ -4557,7 +4617,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         const oldTxt = btn.textContent;
         btn.textContent = "Connecting…";
         if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
-        const taskInvite = (task.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(task.url)) ? task.url : "";
+        const taskInvite = discordInviteForTask(task, _discordCtx);
         const _claimSlug = (typeof selectedProject !== "undefined" && selectedProject && selectedProject.id) ? ("__claim_" + selectedProject.id) : "__claim__";
         DCPending.save({ slug: _claimSlug, idx: i, taskId: task.id || String(i), role: task.role || "" });
         DCResume.save("__claim_page", {
@@ -4578,10 +4638,10 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           if (status) { status.className = "task-status err"; status.textContent = res.error || "Discord connection failed."; }
         } else if (!res.memberOk) {
           taskState[i] = null;
-          if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — not in the required Discord server."; }
+          if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — you haven’t joined the required Discord server yet."; }
         } else if (!res.roleOk) {
           taskState[i] = null;
-          if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — required role missing" + (task.role ? " (“" + task.role + "”)" : "") + "."; }
+          if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — joined the server, but the required role is missing" + (task.role ? " (“" + task.role + "”)" : "") + "."; }
         } else {
           taskState[i] = { done: true, link: task.url || "", discordState: res.state, discordUsername: res.username, discordId: res.discordId, discordRoleOk: "true", role: task.role || "" };
           dcVerifiedSave(_claimSlug, task.id || String(i), { discordState: res.state, discordUsername: res.username, discordId: res.discordId, role: task.role || "" });
@@ -7919,7 +7979,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       return '<div class="task-edit" data-idx="' + i + '" data-guild-id="' + esc(gid) + '" data-guild-name="' + esc(t.guildName || "") + '">' +
         '<span class="tnum">' + String(i + 1).padStart(2, "0") + '</span>' +
         '<span class="tlabel tlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: joinOnly ? "" : (t.role || "") })) + '</span>' +
-        '<input class="input turl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" aria-label="Task link URL">' +
+        '<input class="input turl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link URL") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link URL") + '">' +
         '<select class="input ttype" data-af="type" aria-label="Task type">' +
           TASK_TYPES.map((v) => '<option value="' + v + '"' + (t.type === v ? " selected" : "") + '>' + v + '</option>').join("") +
         '</select>' +
@@ -7999,7 +8059,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
             : (gid ? "" : "Pick a server to load its roles, or leave it empty for join-only (no role required).");
           return '<div class="ptask" data-tidx="' + j + '" data-guild-id="' + esc(gid) + '" data-guild-name="' + esc(t.guildName || "") + '">' +
             '<span class="ptlabel ptlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: joinOnly ? "" : (t.role || "") })) + '</span>' +
-            '<input class="input pturl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)") + '" aria-label="Task link">' +
+            '<input class="input pturl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link") + '">' +
             '<select class="input pttype" data-af="type" aria-label="Task type">' +
               ['follow', 'like', 'repost', 'comment', 'tag', 'discord', 'telegram', 'other'].map((v) => '<option value="' + v + '"' + (t.type === v ? " selected" : "") + '>' + v + '</option>').join("") +
             '</select>' +
@@ -9846,7 +9906,11 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (roleEl) roleEl.hidden = !isDiscord;
       if (vwrap) vwrap.hidden = !isDiscord;
       if (note) note.hidden = !isDiscord;
-      if (urlEl) urlEl.placeholder = isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
+      if (urlEl) {
+        urlEl.placeholder = isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
+        urlEl.setAttribute("aria-label", isDiscord ? "Discord invite link" : "Task link URL");
+        urlEl.title = isDiscord ? "Discord server invite link for this row" : "Task link URL";
+      }
       const lab = row.querySelector(".tlabel-auto");
       const labelRole = (isDiscord && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : adRoleValue(roleEl);
       if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: labelRole });
@@ -9863,7 +9927,11 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (roleEl) roleEl.hidden = !isDiscord;
       if (vwrap) vwrap.hidden = !isDiscord;
       if (note) note.hidden = !isDiscord;
-      if (urlEl) urlEl.placeholder = isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)";
+      if (urlEl) {
+        urlEl.placeholder = isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)";
+        urlEl.setAttribute("aria-label", isDiscord ? "Discord invite link" : "Task link");
+        urlEl.title = isDiscord ? "Discord server invite link for this row" : "Task link";
+      }
       const lab = row.querySelector(".ptlabel-auto");
       const labelRole = (isDiscord && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : adRoleValue(roleEl);
       if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: labelRole });
@@ -11553,7 +11621,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           '<select class="input" data-tf="type">' +
             TASK_TYPES.map((v) => '<option value="' + v + '"' + ((t.type || "follow") === v ? " selected" : "") + '>' + v + '</option>').join("") +
           '</select>' +
-          '<input class="input" data-tf="url" type="url" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" value="' + esc(t.url || "") + '">' +
+          '<input class="input" data-tf="url" type="url" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" value="' + esc(t.url || "") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link URL") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link URL") + '">' +
           '<input class="input mono" data-tf="tagCount" type="number" min="1" max="10" step="1" placeholder="Friends to tag" value="' + esc(t.tagCount || 1) + '"' + ((t.type === "tag") ? "" : " hidden") + '>' +
           '<select class="input" data-tf="guild" aria-label="Discord server"' + (isDiscord ? "" : " hidden") + '>' + cbServerOptionsHtml(gid, t.guildName || "") + '</select>' +
           '<select class="input" data-tf="role" multiple size="4" aria-label="Required Discord role" data-saved-role="' + esc(t.role || "") + '" data-saved-role-id="' + esc(t.roleId || "") + '"' + (isDiscord ? "" : " hidden") + (joinOnly ? " disabled" : "") + '>' + (joinOnly ? '<option value="">No role / join only</option>' : cbRowRoleOptionsHtml(t)) + '</select>' +
@@ -11587,7 +11655,11 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (roleEl) roleEl.hidden = type !== "discord";
       if (vwrap) vwrap.hidden = type !== "discord";
       if (note) note.hidden = type !== "discord";
-      if (urlEl) urlEl.placeholder = type === "discord" ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
+      if (urlEl) {
+        urlEl.placeholder = type === "discord" ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
+        urlEl.setAttribute("aria-label", type === "discord" ? "Discord invite link" : "Task link URL");
+        urlEl.title = type === "discord" ? "Discord server invite link for this row" : "Task link URL";
+      }
       if (type === "discord") {
         if (roleEl) cbApplyRowRoleSelection(row);
         cbCheckDiscordTaskInvite(row);
@@ -12568,7 +12640,9 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const reqList = tasks.length
         ? '<div class="tasks" style="margin-top:6px">' + tasks.map((t, i) =>
             '<div class="task" style="opacity:.85"><div class="num">' + (i + 1) + '</div><div><h4>' + esc(t.label) + '</h4>' +
-            (t.url ? '<div class="row" style="margin-top:8px"><a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open task ↗</a></div>' : '') +
+            (t.type === "discord"
+              ? '<div class="row" style="margin-top:8px">' + discordJoinLinkHtml(t, { camp: c }, "") + '</div>'
+              : (t.url ? '<div class="row" style="margin-top:8px"><a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open task ↗</a></div>' : '')) +
             '</div></div>').join("") + '</div>'
         : '';
       if (body) body.innerHTML =
@@ -13059,6 +13133,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     if (!list) return;
     const tasks = cpTasks();
     const tasks2 = tasks.map((t, i) => ({ t: t, i: i }));
+    const _cpDiscordCtx = { camp: cp.camp };
     if (!tasks.length) {
       list.innerHTML = '<p class="sub" style="padding:8px 0">No tasks for this campaign — you can submit right away.</p>';
     } else {
@@ -13067,21 +13142,24 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         list.innerHTML = tasks2.map((x) => {
           const t = x.t, i = x.i;
           const isDiscord = t.type === "discord";
-          // Discord task: "Connect Discord" checks the visitor is in the server
-          // AND has the required role before the task can be marked done.
+          // Discord tasks always show Join Discord (task invite or fallback) and a
+          // Verify button that checks server membership + required role.
           const discordVerify = isDiscord && t.verify !== false && (BeliefDiscord.configured() || (!!(cp.camp && cp.camp.discordGuildId) && BeliefDiscord.oauthConfigured()));
+          const discordInvite = isDiscord ? discordInviteForTask(t, _cpDiscordCtx) : "";
+          const discordServer = isDiscord ? discordTaskServerName(t, _cpDiscordCtx) : "";
           const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : t.type === "tag" ? "Open post" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
           const simpleTask = t.type === "follow" || t.type === "like" || t.type === "repost" || t.type === "telegram" || t.type === "other";
           const autoWait = simpleTask && !!t.url;
           const linkAttr = (t.type === "comment" || t.type === "tag") ? ' data-cplinkopen="' + i + '"' : (autoWait ? ' data-cplinkdone="' + i + '"' : '');
-          const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + linkAttr + '>' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "";
-          const extInvite = isDiscord && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url);
+          const link = isDiscord
+            ? discordJoinLinkHtml(t, _cpDiscordCtx, "")
+            : (t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener"' + linkAttr + '>' + esc(linkText) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' : "");
+          const extInvite = !!discordInvite;
           const hint = isDiscord
-            ? (discordVerify
-                ? (extInvite
-                    ? "Join the Discord server using the button above" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord — we check that you joined" + (t.role ? " and have the role" : "") + "."
-                    : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Connect Discord to verify your membership" + (t.role ? " and role" : "") + ".")
-                : "Join the Discord server" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then tick Done. Your role on the server is what counts.")
+            ? ((discordServer ? "Server: " + discordServer + ". " : "") +
+                (extInvite
+                  ? "Join the Discord server using the Join Discord button" + (t.role ? " and get the “" + t.role + "” role" : "") + ", then press Verify — we check that you joined" + (t.role ? " and have the role" : "") + "."
+                  : "Press Verify to check your Discord membership" + (t.role ? " and the “" + t.role + "” role" : "") + ", or ask the campaign manager to add this server’s invite link."))
             : t.type === "tag"
               ? "Write a post tagging " + (t.tagCount || 1) + " friend" + ((t.tagCount || 1) === 1 ? "" : "s") + " (not yourself). Paste your post link and the tagged @handles below, then press Verify."
               : t.type === "comment"
@@ -13092,9 +13170,10 @@ window.addEventListener("pageshow", () => taskCountdownRun());
                 : t.type === "telegram" ? "Click “Join Telegram” and join — the task ticks itself 15 seconds after you open the link."
                 : "Open the link to complete this task — the task ticks itself 15 seconds after you open it.";
           let verifyBlock;
-          if (discordVerify) {
-            verifyBlock = '<div class="row" style="margin-top:10px"><button class="btn btn-dark btn-sm" type="button" data-cpdiscord="' + i + '">Connect Discord</button></div>' +
-              '<div class="task-status" data-cpstatus="' + i + '"></div>';
+          if (isDiscord) {
+            verifyBlock = '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn btn-dark btn-sm" type="button" data-cpdiscord="' + i + '">Verify</button>' +
+              (!discordVerify ? '<label class="chip chip-done"><input type="checkbox" data-cpcheck="' + i + '">Done</label>' : '') +
+              '</div><div class="task-status" data-cpstatus="' + i + '"></div>';
           } else if (t.type === "tag") {
             verifyBlock = '<div class="mgr-tag-row">' +
               '<input class="input mono" type="url" data-cplink="' + i + '" placeholder="Your post link (https://x.com/you/status/…)" autocomplete="off" spellcheck="false">' +
@@ -13163,7 +13242,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           const oldTxt = b.textContent;
           b.disabled = true; b.textContent = "Connecting…";
           if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
-          const taskInvite = (t && t.url && /discord\.(gg|com\/invite|app\.com\/invite)/i.test(t.url)) ? t.url : "";
+          const taskInvite = discordInviteForTask(t, _cpDiscordCtx);
           cp.dcmsg = "";
           DCPending.save({ slug: cp.slug, idx: i, taskId: (t && t.id) || String(i), role: (t && t.role) || "" });
           DCResume.save(cp.slug, {
@@ -13187,10 +13266,10 @@ window.addEventListener("pageshow", () => taskCountdownRun());
             if (status) { status.className = "task-status err"; status.textContent = res.error || "Discord connection failed."; }
           } else if (!res.memberOk) {
             cp.taskState[i] = null;
-            if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — not in the required Discord server."; }
+            if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — you haven’t joined the required Discord server yet."; }
           } else if (!res.roleOk) {
             cp.taskState[i] = null;
-            if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — required role missing" + (t && t.role ? " (“" + t.role + "”)" : "") + "."; }
+            if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — joined the server, but the required role is missing" + (t && t.role ? " (“" + t.role + "”)" : "") + "."; }
           } else {
             cp.taskState[i] = { done: true, link: (t && t.url) || "", discordState: res.state, discordUsername: res.username, discordId: res.discordId, discordRoleOk: "true", role: (t && t.role) || "" };
             dcVerifiedSave(cp.slug, (t && t.id) || String(i), { discordState: res.state, discordUsername: res.username, discordId: res.discordId, role: (t && t.role) || "" });
@@ -14532,13 +14611,24 @@ function beliefSpotFullHtml(project, avail) {
     M.hidden = true;
   }
   function taskRowsHtml() {
+    const ctx = { project: cs.project };
     return cs.tasks.map((t, i) => {
-      const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : t.type === "telegram" ? "Join Telegram" : "Open link";
-      const link = t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(linkText) + ' ↗</a>' : "";
+      const isDiscord = t.type === "discord";
+      const linkText = t.type === "follow" ? "Follow on X" : t.type === "like" ? "Like on X" : t.type === "repost" ? "Repost on X" : t.type === "comment" ? "Comment on X" : isDiscord ? "Join Discord" : t.type === "telegram" ? "Join Telegram" : "Open link";
+      const link = isDiscord
+        ? discordJoinLinkHtml(t, ctx, "")
+        : (t.url ? '<a class="chip" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(linkText) + ' ↗</a>' : "");
+      const discordActions = isDiscord
+        ? '<button class="btn btn-dark btn-sm" type="button" data-csdiscord="' + i + '">Verify</button>' +
+          '<div class="task-status" data-csstatus="' + i + '"></div>'
+        : '';
+      const manual = (!isDiscord || !BeliefDiscord.configured())
+        ? '<label><input type="checkbox" data-cscheck="' + i + '"' + (cs.taskState[i] ? " checked" : "") + '> Done</label>'
+        : '';
       return '<div class="task' + (cs.taskState[i] ? " done" : "") + '" data-cstask="' + i + '">' +
         '<div class="num">' + (i + 1) + '</div>' +
         '<div style="min-width:0;flex:1"><h4>' + esc(t.label || "Task") + '</h4>' +
-        '<div class="row">' + link + '<label><input type="checkbox" data-cscheck="' + i + '"' + (cs.taskState[i] ? " checked" : "") + '> Done</label></div></div>' +
+        '<div class="row" style="flex-wrap:wrap;gap:8px">' + link + discordActions + manual + '</div></div>' +
       '</div>';
     }).join("");
   }
@@ -14557,6 +14647,39 @@ function beliefSpotFullHtml(project, avail) {
         if (c.checked) cs.taskState[i] = true; else delete cs.taskState[i];
         const row = c.closest(".task"); if (row) row.classList.toggle("done", c.checked);
         paintTasks();
+      });
+    });
+    list.querySelectorAll("[data-csdiscord]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const i = Number(b.dataset.csdiscord);
+        const t = cs.tasks[i];
+        if (!t) return;
+        const status = list.querySelector('[data-csstatus="' + i + '"]');
+        const oldTxt = b.textContent;
+        b.disabled = true; b.textContent = "Connecting…";
+        if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; }
+        const invite = discordInviteForTask(t, { project: cs.project });
+        const res = await BeliefDiscord.connect(t.role || "", (m) => {
+          if (status) { status.className = "task-status"; status.textContent = m; }
+        }, invite || t.guildId || "");
+        b.disabled = false; b.textContent = oldTxt;
+        if (!res.ok) {
+          if (res.blocked && res.url) { if (status) { status.className = "task-status"; status.textContent = "Opening Discord…"; } location.href = res.url; return; }
+          if (status) { status.className = "task-status err"; status.textContent = res.error || "Discord connection failed."; }
+          return;
+        }
+        if (!res.memberOk) {
+          if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — you haven’t joined the required Discord server yet."; }
+          return;
+        }
+        if (!res.roleOk) {
+          if (status) { status.className = "task-status err"; status.textContent = "Connected as @" + res.username + " — joined the server, but the required role is missing" + (t.role ? " (“" + t.role + "”)" : "") + "."; }
+          return;
+        }
+        cs.taskState[i] = true;
+        paintTasks();
+        const st2 = list.querySelector('[data-csstatus="' + i + '"]');
+        if (st2) { st2.className = "task-status ok"; st2.textContent = "✓ Connected as @" + res.username + " — " + (t.role ? "role verified" : "server membership verified") + "."; }
       });
     });
   }
