@@ -10375,10 +10375,11 @@ window.addEventListener("pageshow", () => taskCountdownRun());
   let _cbRoleTickets = [];
   function cbRoleCsv(role) { return String(role || "").split(",").map((x) => x.trim()).filter(Boolean); }
   function cbRoleOptionsHtml(selectedCsv) {
-    const want = cbRoleCsv(selectedCsv).map((x) => x.toLowerCase());
+    const vals = cbRoleCsv(selectedCsv);
+    const want = vals.map((x) => x.toLowerCase());
     if (!_cbDiscordRoles.length) {
       if (!want.length) return '<option value="">Pick a Discord server to load roles</option>';
-      return want.map((x) => '<option value="' + esc(x) + '" selected>' + esc(x) + '</option>').join("");
+      return vals.map((x) => '<option value="' + esc(x) + '" selected>' + esc(x) + '</option>').join("");
     }
     const ids = _cbDiscordRoles.map((r) => String(r.id).toLowerCase());
     const names = _cbDiscordRoles.map((r) => String(r.name).toLowerCase());
@@ -10413,7 +10414,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const found = _cbRoleTickets.find((t) => String(t.role).toLowerCase() === String(ro.id).toLowerCase() || String(t.role).toLowerCase() === String(ro.name).toLowerCase());
       return '<label class="role-chip"><input type="checkbox" class="cb-role-check" data-role-id="' + esc(ro.id) + '" data-role-name="' + esc(ro.name) + '"' + (found ? " checked" : "") + '><span>' + esc(ro.name) + '</span></label>';
     }).join("");
-    list.querySelectorAll(".cb-role-check").forEach((cb) => cb.addEventListener("change", () => { cbFillTicketInputs(); cbApplyDefaultRoleToTasks(); }));
+    list.querySelectorAll(".cb-role-check").forEach((cb) => cb.addEventListener("change", () => { cbFillTicketInputs(); }));
     cbFillTicketInputs();
     cbRenderMentionRoles();
   }
@@ -10438,7 +10439,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       }
     });
     box.innerHTML = html;
-    box.querySelectorAll(".cb-mention-check").forEach((cb) => cb.addEventListener("change", () => { cbSyncMentionFromChecks(); cbApplyDefaultRoleToTasks(); }));
+    box.querySelectorAll(".cb-mention-check").forEach((cb) => cb.addEventListener("change", () => { cbSyncMentionFromChecks(); }));
   }
   function cbSyncMentionFromChecks() {
     const ids = Array.from(document.querySelectorAll("#cbDiscordMentionList .cb-mention-check:checked")).map((cb) => String(cb.dataset.roleId || "")).filter(Boolean);
@@ -10465,26 +10466,6 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (ids.length) return ids.join(",");
     } catch (e) {}
     return "";
-  }
-  function cbApplyDefaultRoleToTasks() {
-    const wrap = document.getElementById("cbTaskRows");
-    if (!wrap) return;
-    const def = cbDefaultDiscordRoles();
-    if (!def.length) return;
-    wrap.querySelectorAll(".mgr-task-row").forEach((row) => {
-      const typeEl = row.querySelector('[data-tf="type"]');
-      const roleEl = row.querySelector('[data-tf="role"]');
-      if (!typeEl || !roleEl || typeEl.value !== "discord") return;
-      if (cbRoleValue(roleEl)) return;
-      Array.from(roleEl.options).forEach((o) => {
-        const v = String(o.value || "").toLowerCase();
-        if (def.some((d) => String(d).toLowerCase() === v)) o.selected = true;
-      });
-      const lab = row.querySelector('[data-tf="label"]');
-      const url = row.querySelector('[data-tf="url"]');
-      const tc = row.querySelector('[data-tf="tagCount"]');
-      if (lab) lab.textContent = autoTaskLabel("discord", url ? url.value : "", tc ? tc.value : 1, { role: cbRoleValue(roleEl) });
-    });
   }
   function cbFillTicketInputs() {
     const box = document.getElementById("cbDiscordRoleTickets");
@@ -10981,7 +10962,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     } else {
       html += editable.map((t, i) => {
         const isDiscord = t.type === "discord";
-        return '<div class="mgr-task-row" data-tidx="' + i + '">' +
+        return '<div class="mgr-task-row" data-tidx="' + i + '" data-guild-id="' + esc(t.guildId || "") + '">' +
           '<select class="input" data-tf="type">' +
             TASK_TYPES.map((v) => '<option value="' + v + '"' + ((t.type || "follow") === v ? " selected" : "") + '>' + v + '</option>').join("") +
           '</select>' +
@@ -11015,17 +10996,6 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (roleEl) roleEl.hidden = type !== "discord";
       if (vwrap) vwrap.hidden = type !== "discord";
       if (urlEl) urlEl.placeholder = type === "discord" ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…";
-      // Discord task: automatically use the role(s) already selected for the
-      // campaign instead of asking the manager to pick again.
-      if (type === "discord" && roleEl && !cbRoleValue(roleEl)) {
-        const def = cbDefaultDiscordRoles();
-        if (def.length) {
-          Array.from(roleEl.options).forEach((o) => {
-            const v = String(o.value || "").toLowerCase();
-            if (def.some((d) => String(d).toLowerCase() === v)) o.selected = true;
-          });
-        }
-      }
       // Discord task pointing to ANOTHER server (invite link that isn't the campaign's
       // server): joining is enough — no role gate unless the manager picks one.
       if (type === "discord" && urlEl) cbCheckDiscordTaskInvite(row);
@@ -11093,7 +11063,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (type === "discord") {
         t.role = role;                 // picked role = required; empty = join only
         t.verify = verify;
-        if (row.dataset.extGuild) t.guildId = row.dataset.extGuild;
+        const gid = row.dataset.extGuild || row.dataset.guildId || prev.guildId || "";
+        if (gid) t.guildId = gid;
       }
       return t;
     });
