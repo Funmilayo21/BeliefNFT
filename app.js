@@ -1869,15 +1869,23 @@ function discordInviteUrl(raw) {
   return "";
 }
 function discordInviteForTask(t, ctx) {
-  const list = [t && t.url, t && t.inviteUrl, t && t.discordInviteUrl, t && t.discordInvite];
+  const list = [t && t.url, t && t.inviteUrl, t && t.invite, t && t.discordInviteUrl, t && t.discordInviteLink, t && t.discordInvite];
+  if (t && t.discord && typeof t.discord === "object") list.push(t.discord.url, t.discord.invite, t.discord.inviteUrl);
   if (ctx) {
-    list.push(ctx.discordInviteUrl, ctx.discordInviteLink, ctx.discordInvite, ctx.inviteUrl);
-    if (ctx.camp) list.push(ctx.camp.discordInviteUrl, ctx.camp.discordInviteLink, ctx.camp.discordInvite, ctx.camp.inviteUrl);
-    if (ctx.project) list.push(ctx.project.discordInviteUrl, ctx.project.discordInviteLink, ctx.project.discordInvite, ctx.project.inviteUrl);
+    list.push(ctx.discordInviteUrl, ctx.discordInviteLink, ctx.discordInvite, ctx.inviteUrl, ctx.invite);
+    if (ctx.discord && typeof ctx.discord === "object") list.push(ctx.discord.url, ctx.discord.invite, ctx.discord.inviteUrl);
+    if (ctx.camp) {
+      list.push(ctx.camp.discordInviteUrl, ctx.camp.discordInviteLink, ctx.camp.discordInvite, ctx.camp.inviteUrl, ctx.camp.invite);
+      if (ctx.camp.discord && typeof ctx.camp.discord === "object") list.push(ctx.camp.discord.url, ctx.camp.discord.invite, ctx.camp.discord.inviteUrl);
+    }
+    if (ctx.project) {
+      list.push(ctx.project.discordInviteUrl, ctx.project.discordInviteLink, ctx.project.discordInvite, ctx.project.inviteUrl, ctx.project.invite);
+      if (ctx.project.discord && typeof ctx.project.discord === "object") list.push(ctx.project.discord.url, ctx.project.discord.invite, ctx.project.discord.inviteUrl);
+    }
   }
   try {
     const st = (typeof settings !== "undefined" && settings) || (typeof currentSettings !== "undefined" && currentSettings) || {};
-    list.push(st.discordInviteUrl, st.discordInviteLink, st.discordInvite);
+    list.push(st.discordInviteUrl, st.discordInviteLink, st.discordInvite, st.inviteUrl, st.invite);
   } catch (e) {}
   try {
     const cfg = (typeof CONFIG !== "undefined" && CONFIG) || {};
@@ -1897,10 +1905,40 @@ function discordTaskServerName(t, ctx) {
   }
   return String(n || "").trim();
 }
+function discordInviteWarningText(raw, extra) {
+  const s = String(raw || "").trim();
+  if (!s) return extra || "Add an invite link so users can join";
+  if (!discordInviteUrl(s)) return "Enter a valid Discord invite link (discord.gg/… or https://discord.com/invite/…)";
+  return "";
+}
+async function discordAutoCreateInvite(apiFn, kind, guildId, preferredChannelId, campaignId) {
+  guildId = String(guildId || "").trim();
+  if (!/^[0-9]{5,25}$/.test(guildId)) return { ok: false, error: "Pick a Discord server first." };
+  const channelsAction = kind === "admin" ? "adminDiscordChannels" : "managerDiscordChannels";
+  const inviteAction = kind === "admin" ? "adminDiscordInvite" : "managerDiscordInvite";
+  try {
+    const cr = await apiFn({ action: channelsAction, guildId: guildId });
+    if (!cr || !cr.ok) return { ok: false, error: (cr && cr.error) || "Couldn’t read this server’s channels." };
+    const channels = Array.isArray(cr.channels) ? cr.channels : [];
+    if (!channels.length) return { ok: false, error: "No text channels found in this server." };
+    let pick = preferredChannelId ? channels.find((c) => String(c.id) === String(preferredChannelId)) : null;
+    if (!pick) pick = channels.find((c) => /general|chat|main|welcome/i.test(String(c.name || ""))) || channels[0];
+    const payload = { action: inviteAction, channelId: pick.id };
+    if (kind === "manager" && campaignId) payload.campaignId = campaignId;
+    const ir = await apiFn(payload);
+    if (ir && ir.ok && ir.url) return { ok: true, url: ir.url, channelId: pick.id, channelName: pick.name || "" };
+    return { ok: false, error: (ir && ir.error) || "Couldn’t create an invite link for this server." };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || "Couldn’t create an invite link for this server." };
+  }
+}
 function discordJoinLinkHtml(t, ctx, attrs) {
   const invite = discordInviteForTask(t, ctx);
-  if (!invite) return '<span class="copy-hint discord-invite-missing">Discord invite link not set for this task — ask the campaign manager to add it.</span>';
   const name = discordTaskServerName(t, ctx);
+  if (!invite) {
+    return '<span class="chip discord-join-missing" aria-disabled="true" title="Discord invite link not set">Join Discord unavailable</span>' +
+      '<span class="copy-hint discord-invite-missing">Add an invite link so users can join' + (name ? " (" + esc(name) + ")" : "") + '.</span>';
+  }
   return '<a class="chip discord-join" href="' + esc(invite) + '" target="_blank" rel="noopener"' + (name ? ' title="Join ' + esc(name) + ' on Discord"' : '') + (attrs || '') + '>Join Discord' +
     ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
 }
@@ -7979,7 +8017,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       return '<div class="task-edit" data-idx="' + i + '" data-guild-id="' + esc(gid) + '" data-guild-name="' + esc(t.guildName || "") + '">' +
         '<span class="tnum">' + String(i + 1).padStart(2, "0") + '</span>' +
         '<span class="tlabel tlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: joinOnly ? "" : (t.role || "") })) + '</span>' +
-        '<input class="input turl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link URL") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link URL") + '">' +
+        '<input class="input turl' + (isDiscord && !discordInviteUrl(t.url) ? " bad" : "") + '" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link URL") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link URL") + '">' +
+        '<span class="copy-hint discord-invite-warn" data-af="invitewarn"' + (isDiscord && !discordInviteUrl(t.url) ? "" : " hidden") + '>' + esc(isDiscord ? discordInviteWarningText(t.url) : "") + '</span>' +
         '<select class="input ttype" data-af="type" aria-label="Task type">' +
           TASK_TYPES.map((v) => '<option value="' + v + '"' + (t.type === v ? " selected" : "") + '>' + v + '</option>').join("") +
         '</select>' +
@@ -8059,7 +8098,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
             : (gid ? "" : "Pick a server to load its roles, or leave it empty for join-only (no role required).");
           return '<div class="ptask" data-tidx="' + j + '" data-guild-id="' + esc(gid) + '" data-guild-name="' + esc(t.guildName || "") + '">' +
             '<span class="ptlabel ptlabel-auto" aria-label="Task label">' + esc(autoTaskLabel(t.type, t.url, t.tagCount, { role: joinOnly ? "" : (t.role || "") })) + '</span>' +
-            '<input class="input pturl" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link") + '">' +
+            '<input class="input pturl' + (isDiscord && !discordInviteUrl(t.url) ? " bad" : "") + '" type="url" value="' + esc(t.url) + '" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "Link (https://x.com/…)") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link") + '">' +
+            '<span class="copy-hint discord-invite-warn" data-af="invitewarn"' + (isDiscord && !discordInviteUrl(t.url) ? "" : " hidden") + '>' + esc(isDiscord ? discordInviteWarningText(t.url) : "") + '</span>' +
             '<select class="input pttype" data-af="type" aria-label="Task type">' +
               ['follow', 'like', 'repost', 'comment', 'tag', 'discord', 'telegram', 'other'].map((v) => '<option value="' + v + '"' + (t.type === v ? " selected" : "") + '>' + v + '</option>').join("") +
             '</select>' +
@@ -8115,10 +8155,11 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         const roleId = joinOnly ? "" : Array.from((roleEl && roleEl.selectedOptions) || []).map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
         const verifyEl = tr.querySelector(".ptverify");
         const verify = verifyEl ? (!!verifyEl.checked && !verifyEl.disabled) : true;
+        const rawUrl = tr.querySelector(".pturl").value.trim();
         const t = {
           id: (adSettings.projects[i] && adSettings.projects[i].tasks && adSettings.projects[i].tasks[j] && adSettings.projects[i].tasks[j].id) || ("ptask-" + Date.now() + "-" + i + "-" + j),
-          label: autoTaskLabel(ty, tr.querySelector(".pturl").value.trim(), 1, { role: role }),
-          url: tr.querySelector(".pturl").value.trim(),
+          label: autoTaskLabel(ty, rawUrl, 1, { role: role }),
+          url: ty === "discord" ? (discordInviteUrl(rawUrl) || rawUrl) : rawUrl,
           type: ty
         };
         if (ty === "discord") {
@@ -8269,10 +8310,11 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       const roleId = joinOnly ? "" : Array.from((roleEl && roleEl.selectedOptions) || []).map((o) => o.getAttribute("data-role-id") || "").filter(Boolean).join(",");
       const verifyEl = row.querySelector(".tverify");
       const verify = verifyEl ? (!!verifyEl.checked && !verifyEl.disabled) : true;
+      const rawUrl = row.querySelector(".turl").value.trim();
       const t = {
         id: (adSettings.tasks[i] && adSettings.tasks[i].id) || ("task-" + Date.now() + "-" + i),
-        label: autoTaskLabel(ty, row.querySelector(".turl").value.trim(), 1, { role: role }),
-        url: row.querySelector(".turl").value.trim(),
+        label: autoTaskLabel(ty, rawUrl, 1, { role: role }),
+        url: ty === "discord" ? (discordInviteUrl(rawUrl) || rawUrl) : rawUrl,
         type: ty
       };
       if (ty === "discord") {
@@ -8360,6 +8402,15 @@ window.addEventListener("pageshow", () => taskCountdownRun());
 
   async function adSaveSettings() {
     const s = readSettingsForm();
+    const missingInv = [];
+    (s.tasks || []).forEach((t, i) => { if (t.type === "discord" && !discordInviteUrl(t.url)) missingInv.push("task " + (i + 1)); });
+    (s.projects || []).forEach((p, pi) => { (p.tasks || []).forEach((t, ti) => { if (t.type === "discord" && !discordInviteUrl(t.url)) missingInv.push((p.name || ("project " + (pi + 1))) + " task " + (ti + 1)); }); });
+    if (missingInv.length) {
+      adMsg("Add a Discord invite link so users can join: " + missingInv.join(", ") + ".", "err");
+      const bad = $("#adTaskRows .task-edit .turl.bad, #adProjectRows .ptask .pturl.bad");
+      if (bad) { try { bad.focus(); } catch (e) {} }
+      return;
+    }
     if (s.gtdThreshold < s.fcfsThreshold) {
       adMsg("GTD threshold should be greater than or equal to the FCFS threshold.", "err");
       return;
@@ -8982,18 +9033,62 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (gid && _adGuildRolesCache[gid] && _adGuildRolesCache[gid].status === "ok") adSetRowRolesUi(row, gid, "ok");
     });
   }
+  function adUpdateDiscordInviteWarning(row, extra) {
+    const typeEl = row.querySelector(".ttype, .pttype");
+    const urlEl = row.querySelector(".turl, .pturl");
+    const warn = row.querySelector('[data-af="invitewarn"]');
+    if (!warn) return;
+    const isDiscord = typeEl && typeEl.value === "discord";
+    if (!isDiscord) {
+      warn.hidden = true; warn.textContent = "";
+      if (urlEl) urlEl.classList.remove("bad");
+      return;
+    }
+    const raw = urlEl ? urlEl.value : "";
+    const msg = discordInviteWarningText(raw, extra);
+    warn.hidden = !msg;
+    warn.textContent = msg;
+    if (urlEl) urlEl.classList.toggle("bad", !!msg);
+  }
+  async function adEnsureDiscordInvite(row, force) {
+    const typeEl = row.querySelector(".ttype, .pttype");
+    if (!typeEl || typeEl.value !== "discord") return;
+    const gsel = row.querySelector('[data-af="guild"]');
+    const gid = String(gsel ? gsel.value : (row.dataset.guildId || "")).trim();
+    const urlEl = row.querySelector(".turl, .pturl");
+    if (!urlEl || !gid) { adUpdateDiscordInviteWarning(row); return; }
+    if (discordInviteUrl(urlEl.value)) { adUpdateDiscordInviteWarning(row); return; }
+    const triedKey = "admin:" + gid;
+    if (!force && row.dataset.autoInviteTried === triedKey) return;
+    row.dataset.autoInviteTried = triedKey;
+    adUpdateDiscordInviteWarning(row, "Creating an invite link for this server…");
+    const preferred = ($("#adDiscordChannelSelect") && $("#adDiscordChannelSelect").value) || "";
+    const res = await discordAutoCreateInvite(adminApi, "admin", gid, preferred, "");
+    if (res && res.ok && res.url) {
+      if (!discordInviteUrl(urlEl.value)) {
+        urlEl.value = res.url;
+        row.dataset.inviteGuild = gid;
+        try { urlEl.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) {}
+      }
+      adUpdateDiscordInviteWarning(row);
+    } else {
+      adUpdateDiscordInviteWarning(row, "Add an invite link so users can join" + (res && res.error ? " (" + res.error + ")" : ""));
+    }
+  }
   function adInitTaskRows() {
     $$("#adTaskRows .task-edit, #adProjectRows .ptask").forEach((row) => {
       const typeEl = row.querySelector(".ttype, .pttype");
       if (!typeEl || typeEl.value !== "discord") return;
       const gsel = row.querySelector('[data-af="guild"]');
       const gid = gsel ? String(gsel.value || "") : "";
-      if (!gid) { adSetRowRolesUi(row, "", "none"); return; }
+      if (!gid) { adSetRowRolesUi(row, "", "none"); adUpdateDiscordInviteWarning(row); return; }
       const g = adGuildById(gid);
       if (_adGuildRolesCache[gid] && _adGuildRolesCache[gid].status === "ok") adSetRowRolesUi(row, gid, "ok");
       else if (g && adGuildJoinOnly(g)) adSetRowRolesUi(row, gid, "join_only");
       else if (g) adLoadGuildRolesForRow(row, gid, false);
       else adSetRowRolesUi(row, gid, "join_only");
+      adUpdateDiscordInviteWarning(row);
+      adEnsureDiscordInvite(row, false);
     });
   }
   function adFillDiscordServers(selectedId, placeholder) {
@@ -9911,6 +10006,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         urlEl.setAttribute("aria-label", isDiscord ? "Discord invite link" : "Task link URL");
         urlEl.title = isDiscord ? "Discord server invite link for this row" : "Task link URL";
       }
+      adUpdateDiscordInviteWarning(row);
       const lab = row.querySelector(".tlabel-auto");
       const labelRole = (isDiscord && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : adRoleValue(roleEl);
       if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: labelRole });
@@ -9932,6 +10028,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         urlEl.setAttribute("aria-label", isDiscord ? "Discord invite link" : "Task link");
         urlEl.title = isDiscord ? "Discord server invite link for this row" : "Task link";
       }
+      adUpdateDiscordInviteWarning(row);
       const lab = row.querySelector(".ptlabel-auto");
       const labelRole = (isDiscord && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : adRoleValue(roleEl);
       if (lab) lab.textContent = autoTaskLabel(type, urlEl ? urlEl.value.trim() : "", 1, { role: labelRole });
@@ -9947,6 +10044,12 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           const opt = t.options[t.selectedIndex];
           row.dataset.guildId = gid;
           row.dataset.guildName = gid ? ((opt && opt.dataset ? opt.dataset.guildName : "") || (adGuildById(gid) || {}).name || "") : "";
+          if (row.dataset.inviteGuild && row.dataset.inviteGuild !== gid) {
+            const urlEl = row.querySelector(".turl, .pturl");
+            if (urlEl) urlEl.value = "";
+            row.dataset.inviteGuild = "";
+          }
+          row.dataset.autoInviteTried = "";
           const roleEl = row.querySelector(".trole, .ptrole");
           if (roleEl) {
             roleEl.dataset.savedRole = "";
@@ -9954,6 +10057,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
             Array.from(roleEl.options).forEach((o) => { o.selected = false; });
           }
           adLoadGuildRolesForRow(row, gid, false);
+          adEnsureDiscordInvite(row, true);
         }
       } else if (t.matches(".trole, .ptrole")) {
         const row = t.closest(".task-edit, .ptask");
@@ -9965,6 +10069,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           const gid = gsel ? String(gsel.value || "") : "";
           if (gid) adLoadGuildRolesForRow(row, gid, false);
           else adSetRowRolesUi(row, "", "none");
+          adEnsureDiscordInvite(row, false);
         }
       }
     }
@@ -11621,7 +11726,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           '<select class="input" data-tf="type">' +
             TASK_TYPES.map((v) => '<option value="' + v + '"' + ((t.type || "follow") === v ? " selected" : "") + '>' + v + '</option>').join("") +
           '</select>' +
-          '<input class="input" data-tf="url" type="url" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" value="' + esc(t.url || "") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link URL") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link URL") + '">' +
+          '<input class="input' + (isDiscord && !discordInviteUrl(t.url) ? " bad" : "") + '" data-tf="url" type="url" placeholder="' + (isDiscord ? "Discord invite link (https://discord.gg/…)" : "https://x.com/…") + '" value="' + esc(t.url || "") + '" aria-label="' + (isDiscord ? "Discord invite link" : "Task link URL") + '" title="' + (isDiscord ? "Discord server invite link for this row" : "Task link URL") + '">' +
+          '<span class="copy-hint discord-invite-warn" data-tf="invitewarn"' + (isDiscord && !discordInviteUrl(t.url) ? "" : " hidden") + '>' + esc(isDiscord ? discordInviteWarningText(t.url) : "") + '</span>' +
           '<input class="input mono" data-tf="tagCount" type="number" min="1" max="10" step="1" placeholder="Friends to tag" value="' + esc(t.tagCount || 1) + '"' + ((t.type === "tag") ? "" : " hidden") + '>' +
           '<select class="input" data-tf="guild" aria-label="Discord server"' + (isDiscord ? "" : " hidden") + '>' + cbServerOptionsHtml(gid, t.guildName || "") + '</select>' +
           '<select class="input" data-tf="role" multiple size="4" aria-label="Required Discord role" data-saved-role="' + esc(t.role || "") + '" data-saved-role-id="' + esc(t.roleId || "") + '"' + (isDiscord ? "" : " hidden") + (joinOnly ? " disabled" : "") + '>' + (joinOnly ? '<option value="">No role / join only</option>' : cbRowRoleOptionsHtml(t)) + '</select>' +
@@ -11663,11 +11769,56 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       if (type === "discord") {
         if (roleEl) cbApplyRowRoleSelection(row);
         cbCheckDiscordTaskInvite(row);
+        cbUpdateDiscordInviteWarning(row);
+      } else {
+        cbUpdateDiscordInviteWarning(row);
       }
       const lab = row.querySelector('[data-tf="label"]');
       const labelRole = (type === "discord" && (row.dataset.rolesState === "join_only" || (roleEl && roleEl.disabled))) ? "" : cbRoleValue(roleEl);
       if (lab) lab.textContent = autoTaskLabel(type, url, tc ? tc.value : 1, { role: labelRole });
     };
+    function cbUpdateDiscordInviteWarning(row, extra) {
+      const typeEl = row.querySelector('[data-tf="type"]');
+      const urlEl = row.querySelector('[data-tf="url"]');
+      const warn = row.querySelector('[data-tf="invitewarn"]');
+      if (!warn) return;
+      const isDiscord = typeEl && typeEl.value === "discord";
+      if (!isDiscord) {
+        warn.hidden = true; warn.textContent = "";
+        if (urlEl) urlEl.classList.remove("bad");
+        return;
+      }
+      const raw = urlEl ? urlEl.value : "";
+      const msg = discordInviteWarningText(raw, extra);
+      warn.hidden = !msg;
+      warn.textContent = msg;
+      if (urlEl) urlEl.classList.toggle("bad", !!msg);
+    }
+    async function cbEnsureDiscordInvite(row, force) {
+      const typeEl = row.querySelector('[data-tf="type"]');
+      if (!typeEl || typeEl.value !== "discord") return;
+      const guildEl = row.querySelector('[data-tf="guild"]');
+      const gid = String(guildEl ? guildEl.value : (row.dataset.guildId || "")).trim();
+      const urlEl = row.querySelector('[data-tf="url"]');
+      if (!urlEl || !gid) { cbUpdateDiscordInviteWarning(row); return; }
+      if (discordInviteUrl(urlEl.value)) { cbUpdateDiscordInviteWarning(row); return; }
+      const triedKey = "mgr:" + gid;
+      if (!force && row.dataset.autoInviteTried === triedKey) return;
+      row.dataset.autoInviteTried = triedKey;
+      cbUpdateDiscordInviteWarning(row, "Creating an invite link for this server…");
+      const preferred = (mgrState.editing && mgrState.editing.discordChannelId) || "";
+      const res = await discordAutoCreateInvite(mgrApi, "manager", gid, preferred, (mgrState.editing && mgrState.editing.id) || "");
+      if (res && res.ok && res.url) {
+        if (!discordInviteUrl(urlEl.value)) {
+          urlEl.value = res.url;
+          row.dataset.inviteGuild = gid;
+          try { urlEl.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) {}
+        }
+        cbUpdateDiscordInviteWarning(row);
+      } else {
+        cbUpdateDiscordInviteWarning(row, "Add an invite link so users can join" + (res && res.error ? " (" + res.error + ")" : ""));
+      }
+    }
     // Resolve the invite link and select its server when no server was picked yet.
     function cbCheckDiscordTaskInvite(row) {
       const urlEl = row.querySelector('[data-tf="url"]');
@@ -11710,12 +11861,19 @@ window.addEventListener("pageshow", () => taskCountdownRun());
           else cbSetRowRolesUi(row, "", "none");
         }
         refresh(row);
+        if (typeEl.value === "discord") cbEnsureDiscordInvite(row, false);
       });
       if (guildEl) guildEl.addEventListener("change", () => {
         const gid = String(guildEl.value || "");
         const opt = guildEl.options[guildEl.selectedIndex];
         row.dataset.guildId = gid;
         row.dataset.guildName = gid ? ((opt && opt.dataset ? opt.dataset.guildName : "") || (cbGuildById(gid) || {}).name || "") : "";
+        if (row.dataset.inviteGuild && row.dataset.inviteGuild !== gid) {
+          const urlEl = row.querySelector('[data-tf="url"]');
+          if (urlEl) urlEl.value = "";
+          row.dataset.inviteGuild = "";
+        }
+        row.dataset.autoInviteTried = "";
         if (roleEl) {
           roleEl.dataset.savedRole = "";
           roleEl.dataset.savedRoleId = "";
@@ -11723,6 +11881,7 @@ window.addEventListener("pageshow", () => taskCountdownRun());
         }
         cbLoadGuildRolesForRow(row, gid, false);
         refresh(row);
+        if (typeEl && typeEl.value === "discord") cbEnsureDiscordInvite(row, true);
       });
       if (roleEl) roleEl.addEventListener("change", () => { cbApplyRowRoleSelection(row); refresh(row); });
       row.querySelectorAll("input,select").forEach((el) => {
@@ -11742,6 +11901,8 @@ window.addEventListener("pageshow", () => taskCountdownRun());
       else if (g && cbGuildJoinOnly(g)) cbSetRowRolesUi(row, gid, "join_only");
       else if (g) cbLoadGuildRolesForRow(row, gid, false);
       else cbSetRowRolesUi(row, gid, "join_only");
+      cbUpdateDiscordInviteWarning(row);
+      cbEnsureDiscordInvite(row, false);
     });
   }
   function collectBuilderTasks() {
@@ -11750,8 +11911,9 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     const rows = Array.from(wrap.querySelectorAll(".mgr-task-row"));
     const prevList = mgrState.tasks.filter((t) => t.id !== "task-dao-follow");
     const edit = rows.map((row, i) => {
-      const url = (row.querySelector('[data-tf="url"]').value || "").trim();
+      const rawUrl = (row.querySelector('[data-tf="url"]').value || "").trim();
       const type = row.querySelector('[data-tf="type"]').value;
+      const url = type === "discord" ? (discordInviteUrl(rawUrl) || rawUrl) : rawUrl;
       const tagCount = Math.max(1, Math.min(10, Number(row.querySelector('[data-tf="tagCount"]').value) || 1));
       const guildEl = row.querySelector('[data-tf="guild"]');
       const roleEl = row.querySelector('[data-tf="role"]');
@@ -11782,7 +11944,20 @@ window.addEventListener("pageshow", () => taskCountdownRun());
     return mgrState.tasks;
   }
   async function saveBuilder() {
-    const tasks = collectBuilderTasks().filter((t) => t.id === "task-dao-follow" || t.url || (t.type === "discord" && (t.guildId || t.role)));
+    const allTasks = collectBuilderTasks();
+    const missingDiscordInvite = allTasks.filter((t) => t.type === "discord" && t.id !== "task-dao-follow" && !discordInviteUrl(t.url));
+    if (missingDiscordInvite.length) {
+      mgrMsg("cbMsg", "Add a Discord invite link so users can join for every Discord task (or wait for the automatic invite to finish).", "err");
+      const rows = Array.from(document.querySelectorAll("#cbTaskRows .mgr-task-row"));
+      const badRow = rows.find((row) => {
+        const typeEl = row.querySelector('[data-tf="type"]');
+        const urlEl = row.querySelector('[data-tf="url"]');
+        return typeEl && typeEl.value === "discord" && urlEl && !discordInviteUrl(urlEl.value);
+      });
+      if (badRow) { const warn = badRow.querySelector('[data-tf="invitewarn"]'); if (warn) { warn.hidden = false; warn.textContent = "Add an invite link so users can join"; } const inp = badRow.querySelector('[data-tf="url"]'); if (inp) { try { inp.focus(); } catch (e) {} } }
+      return;
+    }
+    const tasks = allTasks.filter((t) => t.id === "task-dao-follow" || t.url || (t.type === "discord" && (t.guildId || t.role)));
     const val = (id) => { const el = document.getElementById(id); return el ? el.value : ""; };
     const name = val("cbName").trim();
     if (name.length < 2) { mgrMsg("cbMsg", "Campaign name is required."); return; }
