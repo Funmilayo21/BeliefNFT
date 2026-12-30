@@ -91,8 +91,8 @@ ok(/floatBar\.classList\.toggle\("on", show\)/.test(app), "floating bar visibili
 ok(/window\.addEventListener\("scroll", function \(\) \{ updateFloatBar\(\); \}/.test(app), "floating bar follows scrolling");
 
 // --- cache busters ---
-ok(index.includes("app.js?v=20261228-04"), "app.js cache-buster bumped to 20261228-04");
-ok(index.includes("styles.css?v=20261228-02"), "styles.css cache-buster bumped");
+ok(index.includes("app.js?v=20261229-03"), "app.js cache-buster bumped to 20261229-03");
+ok(index.includes("styles.css?v=20261229-03"), "styles.css cache-buster bumped");
 ok(index.includes("theme.css?v=20261228-02"), "theme.css cache-buster bumped");
 
 

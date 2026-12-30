@@ -1608,3 +1608,8 @@ body{overscroll-behavior-y:none}
   #view-manager .admin-head h1{font-size:21px}
   #view-manager .card-body,#view-manager .mgr-card,#view-manager .box{padding:12px}
 }
+
+/* Discord task invite warnings + disabled join notice */
+.discord-invite-warn{color:var(--err);font-weight:600;line-height:1.35}
+.discord-join-missing{opacity:.62;border-style:dashed;cursor:not-allowed;pointer-events:none}
+.discord-invite-missing{color:var(--err)}
